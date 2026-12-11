@@ -14,10 +14,10 @@
 
 ## 2. Definition of Done (DoD)
 
-Before merging any pull request:
-- [ ] Code adheres to CodeIgniter 4 standards.
+Before merging any pull request into `dev` (or promoting `dev` → `master`):
+- [ ] Code adheres to CodeIgniter 4 / PSR-12 standards.
 - [ ] Migrations are reversible where applicable.
-- [ ] No plaintext secrets or API tokens committed.
+- [ ] No plaintext secrets, `.env`, or `.env.docker` files committed.
 - [ ] `docs/api/openapi.yaml` updated if API endpoints or payloads changed.
 - [ ] `scripts/deploy.sh` tested and passes cleanly.
-- [ ] Automated tests run (`composer test`).
+- [ ] Automated tests run (`composer test` — note: the `tests/` suite is currently a work in progress and a great area for contributors to help expand!).

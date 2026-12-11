@@ -66,7 +66,7 @@ paths:
                         type: integer
                       provider:
                         type: string
-                        enum: [gemini, deepseek, grok, openai, kimi, minimax, groq]
+                        enum: [gemini, deepseek, grok, openai, kimi, minimax, groq, openrouter]
                       model_name:
                         type: string
                       api_key:
@@ -76,6 +76,16 @@ paths:
       responses:
         '200':
           description: Settings successfully encrypted and updated.
+    put:
+      summary: Alias to save model slot configuration
+      responses:
+        '200':
+          description: Settings updated.
+    patch:
+      summary: Alias to save model slot configuration
+      responses:
+        '200':
+          description: Settings updated.
 
   /conversations:
     get:
@@ -83,6 +93,25 @@ paths:
       responses:
         '200':
           description: Array of conversation metadata objects.
+
+  /conversations/paginated:
+    get:
+      summary: List paginated user conversations with model summaries
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 1
+        - name: search
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Paginated conversation list with total count and model breakdown.
 
   /conversations/{id}:
     get:
@@ -96,6 +125,66 @@ paths:
       responses:
         '200':
           description: Conversation details with ordered message history.
+        '404':
+          description: Conversation not found.
+    put:
+      summary: Update conversation metadata
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title:
+                  type: string
+                folder_id:
+                  type: integer
+                  nullable: true
+                persona_id:
+                  type: integer
+                  nullable: true
+      responses:
+        '200':
+          description: Conversation metadata updated.
+        '403':
+          description: Unauthorized folder or persona.
+        '404':
+          description: Conversation not found.
+    patch:
+      summary: Partially update conversation metadata
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title:
+                  type: string
+                folder_id:
+                  type: integer
+                  nullable: true
+                persona_id:
+                  type: integer
+                  nullable: true
+      responses:
+        '200':
+          description: Conversation metadata updated.
+        '403':
+          description: Unauthorized folder or persona.
+        '404':
+          description: Conversation not found.
     delete:
       summary: Delete a conversation
       parameters:
@@ -107,6 +196,35 @@ paths:
       responses:
         '200':
           description: Conversation successfully removed.
+        '404':
+          description: Conversation not found.
+
+  /conversations/{id}/folder:
+    patch:
+      summary: Move a conversation to a folder
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                folder_id:
+                  type: integer
+                  nullable: true
+      responses:
+        '200':
+          description: Folder assignment updated.
+        '403':
+          description: Unauthorized folder.
+        '404':
+          description: Conversation not found.
 
   /conversations/{id}/branch:
     post:
@@ -129,8 +247,12 @@ paths:
                 message_id:
                   type: integer
       responses:
-        '200':
+        '201':
           description: Forked conversation created.
+        '404':
+          description: Target message or conversation not found.
+        '422':
+          description: Missing message_id.
 
   /personas:
     get:
@@ -150,13 +272,77 @@ paths:
                 - name
                 - instructions
               properties:
+                id:
+                  type: integer
+                  nullable: true
                 name:
                   type: string
                 instructions:
                   type: string
+                is_default:
+                  type: boolean
       responses:
         '200':
-          description: Persona saved.
+          description: Persona updated.
+        '201':
+          description: Persona created.
+        '422':
+          description: Validation failure.
+
+  /personas/{id}:
+    put:
+      summary: Update a persona
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - name
+                - instructions
+              properties:
+                name:
+                  type: string
+                instructions:
+                  type: string
+                is_default:
+                  type: boolean
+      responses:
+        '200':
+          description: Persona updated.
+        '404':
+          description: Persona not found.
+    patch:
+      summary: Alias to update a persona
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Persona updated.
+    delete:
+      summary: Delete a persona
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Persona deleted.
+        '404':
+          description: Persona not found.
 
   /folders:
     get:
@@ -178,5 +364,97 @@ paths:
                 name:
                   type: string
       responses:
-        '200':
+        '201':
           description: Folder created.
+        '422':
+          description: Validation failure.
+
+  /folders/{id}:
+    put:
+      summary: Update folder name
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - name
+              properties:
+                name:
+                  type: string
+      responses:
+        '200':
+          description: Folder updated.
+        '404':
+          description: Folder not found.
+    patch:
+      summary: Alias to update folder name
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Folder updated.
+    delete:
+      summary: Delete a folder
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Folder deleted.
+        '404':
+          description: Folder not found.
+
+  /user/profile:
+    post:
+      summary: Update current user profile
+      description: Updates username, bio, and optionally uploads a new avatar.
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+                - username
+              properties:
+                username:
+                  type: string
+                  minLength: 3
+                  maxLength: 30
+                bio:
+                  type: string
+                  maxLength: 500
+                avatar:
+                  type: string
+                  format: binary
+      responses:
+        '200':
+          description: Profile updated successfully.
+        '400':
+          description: Validation error.
+        '401':
+          description: Unauthorized.
+    put:
+      summary: Alias to update profile
+      responses:
+        '200':
+          description: Profile updated.
+    patch:
+      summary: Alias to update profile
+      responses:
+        '200':
+          description: Profile updated.

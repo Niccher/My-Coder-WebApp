@@ -52,3 +52,7 @@ writable/session/*
 writable/uploads/*
 !writable/uploads/index.html
 !writable/uploads/.gitkeep
+
+# Public user uploads
+public/uploads/avatars/*
+!public/uploads/avatars/.gitkeep

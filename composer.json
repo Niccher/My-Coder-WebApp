@@ -1,13 +1,12 @@
 {
-    "name": "codeigniter4/framework",
-    "description": "The CodeIgniter framework v4",
+    "name": "niccher/my-coder-webapp",
+    "description": "Multi-model AI orchestration platform built on CodeIgniter 4 and MySQL 8.4 (hobby project designed to scale)",
     "license": "MIT",
     "type": "project",
-    "homepage": "https://codeigniter.com",
+    "homepage": "https://github.com/Niccher/My-Coder-WebApp",
     "support": {
-        "forum": "https://forum.codeigniter.com/",
-        "source": "https://github.com/codeigniter4/CodeIgniter4",
-        "slack": "https://codeigniterchat.slack.com"
+        "issues": "https://github.com/Niccher/My-Coder-WebApp/issues",
+        "source": "https://github.com/Niccher/My-Coder-WebApp"
     },
     "require": {
         "php": "^8.1",
