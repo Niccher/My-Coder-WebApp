@@ -2,15 +2,17 @@
 
 namespace App\Models\Auth;
 
-use CodeIgniter\Model;
+use CodeIgniter\Shield\Models\UserModel as ShieldUserModel;
 
-class UserModel extends Model
+class UserModel extends ShieldUserModel
 {
-    // Skeleton User Model for future Shield Auth Integration
-    protected $table = 'users';
-    protected $primaryKey = 'id';
-    
-    protected $allowedFields = [
-        'username', 'email', 'password_hash'
-    ];
+    protected function initialize(): void
+    {
+        parent::initialize();
+        $this->allowedFields = array_merge($this->allowedFields, [
+            'avatar',
+            'bio',
+        ]);
+    }
 }
+

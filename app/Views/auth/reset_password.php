@@ -8,7 +8,7 @@
 
 <?= $this->section('main') ?>
 
-<form action="<?= base_url('reset') ?>" method="post">
+<form action="<?= url_to('auth-action-verify') ?>" method="post">
     <?= csrf_field() ?>
 
     <input type="hidden" name="token" value="<?= isset($token) ? $token : '' ?>">

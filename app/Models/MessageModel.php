@@ -19,6 +19,7 @@ class MessageModel extends Model
     {
         return $this->where('conversation_id', $conversationId)
                     ->orderBy('created_at', 'ASC')
+                    ->orderBy('id', 'ASC')
                     ->findAll();
     }
 

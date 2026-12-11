@@ -4,7 +4,9 @@ namespace App\Controllers\Api;
 
 use App\Controllers\BaseController;
 use App\Models\ConversationModel;
+use App\Models\FolderModel;
 use App\Models\MessageModel;
+use App\Models\PersonaModel;
 use CodeIgniter\API\ResponseTrait;
 use CodeIgniter\HTTP\ResponseInterface;
 
@@ -23,6 +25,12 @@ class ConversationsController extends BaseController
         return $this->respond($model->getForUser($userId));
     }
 
+    /**
+     * GET /api/v1/conversations/paginated
+     * Returns a paginated list of conversations with model summaries for the authenticated user.
+     *
+     * @return ResponseInterface
+     */
     public function listPaginated(): ResponseInterface
     {
         $userId = auth()->id();
@@ -143,8 +151,9 @@ class ConversationsController extends BaseController
         // Fetch all messages up to and including the target message
         $messagesToCopy = $msgModel
             ->where('conversation_id', $id)
-            ->where('created_at <=', $targetMsg['created_at'])
+            ->where('id <=', (int) $targetMsg['id'])
             ->orderBy('created_at', 'ASC')
+            ->orderBy('id', 'ASC')
             ->findAll();
 
         // Create the new branched conversation
@@ -195,10 +204,27 @@ class ConversationsController extends BaseController
             }
         }
         if (array_key_exists('folder_id', $body)) {
-            $data['folder_id'] = !empty($body['folder_id']) ? (int) $body['folder_id'] : null;
+            $folderId = !empty($body['folder_id']) ? (int) $body['folder_id'] : null;
+            if ($folderId !== null) {
+                $folderModel = new FolderModel();
+                $exists = $folderModel->where('id', $folderId)->where('user_id', $userId)->countAllResults();
+                if ($exists === 0) {
+                    return $this->fail('Invalid or unauthorized folder.', 403);
+                }
+            }
+            $data['folder_id'] = $folderId;
         }
+
         if (array_key_exists('persona_id', $body)) {
-            $data['persona_id'] = !empty($body['persona_id']) ? (int) $body['persona_id'] : null;
+            $personaId = !empty($body['persona_id']) ? (int) $body['persona_id'] : null;
+            if ($personaId !== null) {
+                $personaModel = new PersonaModel();
+                $exists = $personaModel->where('id', $personaId)->where('user_id', $userId)->countAllResults();
+                if ($exists === 0) {
+                    return $this->fail('Invalid or unauthorized persona.', 403);
+                }
+            }
+            $data['persona_id'] = $personaId;
         }
 
         if (!empty($data)) {
@@ -226,7 +252,15 @@ class ConversationsController extends BaseController
         }
 
         $body     = $this->request->getJSON(true);
-        $folderId = isset($body['folder_id']) ? (int)$body['folder_id'] : null;
+        $folderId = !empty($body['folder_id']) ? (int) $body['folder_id'] : null;
+
+        if ($folderId !== null) {
+            $folderModel = new FolderModel();
+            $exists = $folderModel->where('id', $folderId)->where('user_id', $userId)->countAllResults();
+            if ($exists === 0) {
+                return $this->fail('Invalid or unauthorized folder.', 403);
+            }
+        }
 
         $db = \Config\Database::connect();
         $db->table('conversations')

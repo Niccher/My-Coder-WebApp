@@ -12,7 +12,7 @@ class UserSettingModel extends Model
     protected $allowedFields = ['user_id', 'model_slot', 'model_name', 'api_key', 'provider', 'history_limit'];
 
     /**
-     * Get all model slots for a user (slots 1–3 = regular models, slot 4 = master)
+     * Get all model slots for a user (slots 1–6 = regular worker models, slot 7 = master)
      */
     public function getForUser(int $userId): array
     {
