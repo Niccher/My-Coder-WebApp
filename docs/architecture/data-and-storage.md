@@ -20,17 +20,19 @@ erDiagram
         int id PK
         string username
         string status
+        string avatar
+        text bio
         datetime created_at
     }
 
     USER_SETTINGS {
         int id PK
         int user_id FK
-        int slot "1 to 7"
-        string provider "gemini, deepseek, grok, openai"
+        int model_slot "1 to 7 (1-6 workers, 7 master)"
+        string provider "gemini, deepseek, grok, openai, kimi, minimax, groq, openrouter"
         string model_name
         text api_key "AES-256 encrypted base64"
-        int history_limit "Default 10"
+        int history_limit "Nullable (null = unlimited)"
     }
 
     CONVERSATIONS {
@@ -46,11 +48,9 @@ erDiagram
     MESSAGES {
         int id PK
         int conversation_id FK
-        int user_id FK
-        string role "user | assistant"
-        string model_name "Name of responding model"
-        text content "Message body"
-        int tokens
+        string role "user | ai"
+        string model_name "Null for user messages"
+        longtext content "Message body"
         datetime created_at
     }
 
@@ -58,7 +58,7 @@ erDiagram
         int id PK
         int user_id FK
         string name
-        text system_instructions
+        text instructions
         boolean is_default
     }
 
@@ -66,7 +66,8 @@ erDiagram
         int id PK
         int user_id FK
         string name
-        string color
+        datetime created_at
+        datetime updated_at
     }
 ```
 

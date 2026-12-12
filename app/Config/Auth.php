@@ -428,12 +428,9 @@ class Auth extends ShieldAuth
      * The name of the class that handles user persistence.
      * By default, this is the included UserModel, which
      * works with any of the database engines supported by CodeIgniter.
-     * You can change it as long as they adhere to the
-     * CodeIgniter\Shield\Models\UserModel.
-     *
-     * @var class-string<UserModel>
+     * @var class-string<\App\Models\Auth\UserModel>
      */
-    public string $userProvider = UserModel::class;
+    public string $userProvider = \App\Models\Auth\UserModel::class;
 
     /**
      * Returns the URL that a user should be redirected

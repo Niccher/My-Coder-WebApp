@@ -178,6 +178,16 @@ else
     log "Appended app.baseURL: ${TARGET_BASE_URL}"
 fi
 
+# Helper: generate dynamic container-scoped secret (<container_name>_YYYY_MM_DD_<8-char-hex>)
+generate_container_secret() {
+    local container_name="$1"
+    local date_stamp
+    date_stamp=$(date +"%Y_%m_%d")
+    local rand_hex
+    rand_hex=$(openssl rand -hex 4 2>/dev/null || head -c 4 /dev/urandom | od -An -tx1 | tr -d ' \n')
+    echo "${container_name}_${date_stamp}_${rand_hex}"
+}
+
 # Ensure database settings in .env match the Docker MySQL service
 set_or_replace_env() {
     local key="$1"
@@ -189,10 +199,38 @@ set_or_replace_env() {
     fi
 }
 
+set_or_replace_posix_env() {
+    local key="$1"
+    local value="$2"
+    if grep -q "^${key}=" .env; then
+        sed -i "s|^${key}=.*|${key}=${value}|" .env
+    else
+        echo "${key}=${value}" >> .env
+    fi
+}
+
+# Dynamically generate MySQL password if missing or placeholder; preserve existing password on re-deploys
+EXISTING_DB_PASS=$(grep "^MYSQL_ROOT_PASSWORD=" .env 2>/dev/null | head -n 1 | cut -d'=' -f2- | tr -d " '\"" || true)
+if [ -z "$EXISTING_DB_PASS" ]; then
+    EXISTING_DB_PASS=$(grep "^database.default.password" .env 2>/dev/null | head -n 1 | cut -d'=' -f2- | tr -d " '\"" || true)
+fi
+
+if [ -z "$EXISTING_DB_PASS" ] || [ "$EXISTING_DB_PASS" = "root_password" ] || [ "$EXISTING_DB_PASS" = "CHANGE_ME_AUTO_GENERATED_BY_DEPLOY" ]; then
+    DB_PASS=$(generate_container_secret "shared-mysql")
+    log "Generated dynamic MySQL password for shared-mysql container in .env."
+else
+    DB_PASS="$EXISTING_DB_PASS"
+    log "Preserved existing MySQL password in .env (safe for initialized mysql-data volume)."
+fi
+
+set_or_replace_posix_env "MYSQL_ROOT_PASSWORD" "${DB_PASS}"
+grep -q "^MYSQL_BIND_IP=" .env || echo "MYSQL_BIND_IP=127.0.0.1" >> .env
+grep -q "^DOZZLE_BIND_IP=" .env || echo "DOZZLE_BIND_IP=0.0.0.0" >> .env
+
 set_or_replace_env "database.default.hostname" "mysql"
 set_or_replace_env "database.default.database" "db_my_coder"
 set_or_replace_env "database.default.username" "root"
-set_or_replace_env "database.default.password" "root_password"
+set_or_replace_env "database.default.password" "${DB_PASS}"
 set_or_replace_env "database.default.DBDriver" "MySQLi"
 set_or_replace_env "database.default.port" "3306"
 log "Configured database settings in .env for container network (mysql:3306/db_my_coder)."
@@ -207,6 +245,9 @@ else
     log "Encryption key is configured."
 fi
 
+chmod 600 .env
+log "Restricted .env permissions to owner-only (600)."
+
 # ── 5. Stop Old Containers & Clear Conflicts ───────────────────────────────────
 section "5. Stopping Existing Containers"
 docker compose down --remove-orphans >/dev/null 2>&1 || true
@@ -220,8 +261,8 @@ log "Container orchestration launched."
 
 # ── 7. Enforcing Permissions on writable/ ─────────────────────────────────────
 section "7. Enforcing Permissions on writable/"
-docker compose exec -T my-coder bash -c "mkdir -p /var/www/html/writable/cache /var/www/html/writable/session /var/www/html/writable/logs /var/www/html/writable/debugbar /var/www/html/writable/uploads && chmod -R 777 /var/www/html/writable && chown -R www-data:www-data /var/www/html/writable"
-log "Enforced permissions (777 / www-data) on writable storage."
+docker compose exec -T my-coder bash -c "mkdir -p /var/www/html/writable/cache /var/www/html/writable/session /var/www/html/writable/logs /var/www/html/writable/debugbar /var/www/html/writable/uploads && chmod -R 775 /var/www/html/writable && chown -R www-data:www-data /var/www/html/writable"
+log "Enforced permissions (775 / www-data) on writable storage."
 
 # ── 8. Wait for MySQL Health ──────────────────────────────────────────────────
 section "8. Waiting for Database Health"
@@ -251,7 +292,8 @@ TCP_READY=false
 for i in {1..20}; do
     if docker compose exec -T my-coder php -r '
         mysqli_report(MYSQLI_REPORT_OFF);
-        $m = @new mysqli("mysql", "root", "root_password", "db_my_coder", 3306);
+        $pw = getenv("DB_PASSWORD") ?: "";
+        $m = @new mysqli("mysql", "root", $pw, "db_my_coder", 3306);
         if (!$m->connect_error) {
             $res = $m->query("SELECT 1");
             if ($res) { exit(0); }
@@ -285,7 +327,8 @@ fi
 # Verify core tables were created
 TABLE_COUNT=$(docker compose exec -T my-coder php -r '
     mysqli_report(MYSQLI_REPORT_OFF);
-    $m = @new mysqli("mysql", "root", "root_password", "db_my_coder", 3306);
+    $pw = getenv("DB_PASSWORD") ?: "";
+    $m = @new mysqli("mysql", "root", $pw, "db_my_coder", 3306);
     if (!$m || $m->connect_error) { echo "0"; exit; }
     $res = $m->query("SHOW TABLES");
     echo $res ? $res->num_rows : "0";

@@ -28,12 +28,12 @@ class Database extends Config
         'DSN'          => '',
         'hostname'     => 'mysql',
         'username'     => 'root',
-        'password'     => 'root_password',
+        'password'     => '',
         'database'     => 'db_my_coder',
         'DBDriver'     => 'MySQLi',
         'DBPrefix'     => '',
         'pConnect'     => false,
-        'DBDebug'      => true,
+        'DBDebug'      => (ENVIRONMENT !== 'production'),
         'charset'      => 'utf8mb4',
         'DBCollat'     => 'utf8mb4_general_ci',
         'swapPre'      => '',
@@ -204,6 +204,8 @@ class Database extends Config
         if (isset($this->default['socket'])) {
             $this->default['socket'] = env('database.default.socket', '');
         }
+
+        $this->default['DBDebug'] = (bool) env('database.default.DBDebug', ENVIRONMENT !== 'production');
 
         // Ensure that we always set the database group to 'tests' if
         // we are currently running an automated test suite, so that

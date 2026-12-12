@@ -1,11 +1,14 @@
 # 🚀 My Coder WebApp
 
-A professional multi-model AI orchestration platform built on CodeIgniter 4 and MySQL 8.4. It enables developers to dispatch unified prompts concurrently across multiple AI models (Gemini, DeepSeek, Grok, OpenAI) and receive an authoritative synthesized evaluation and ranking from a Master Model.
+A multi-model AI orchestration platform built on **CodeIgniter 4** and **MySQL 8.4**. Dispatch a single prompt concurrently across up to **6 frontier AI worker slots** (Gemini, DeepSeek, Grok, OpenAI, Kimi, MiniMax, Groq, OpenRouter — Bring Your Own API Key) and receive an authoritative comparison and synthesis from a **7th Master Model**.
+
+> **Status: Work in Progress (Hobby Project, Built to Scale)**  
+> Built for small groups (**1–20 users** such as personal, family, or small dev teams) out of the box, with a clear Docker scaling path (vertical resource tuning → multi-replica + Redis + object storage) and strict per-user data isolation. **Fellow coders are warmly welcome** — see [CONTRIBUTING.md](CONTRIBUTING.md) to help build features, add tests, or fix bugs!
 
 [![PHP](https://img.shields.io/badge/PHP-8.4-777BB4?style=for-the-badge&logo=php&logoColor=white)](#)
 [![CodeIgniter 4](https://img.shields.io/badge/CodeIgniter-4.x-EF4223?style=for-the-badge&logo=codeigniter&logoColor=white)](#)
 [![MySQL](https://img.shields.io/badge/MySQL-8.4-4479A1?style=for-the-badge&logo=mysql&logoColor=white)](#)
-[![Docker](https://img.shields.io/badge/Docker-Ready-2496ED?style=for-the-badge&logo=docker&logoColor=white)](#)
+[![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?style=for-the-badge&logo=docker&logoColor=white)](#)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge)](LICENSE)
 
 **If you only need to run the system, this page is enough.**  
@@ -13,61 +16,61 @@ Software engineers and contributors: see the [Engineering Documentation](docs/RE
 
 ---
 
-## 🖥️ What "Running" Looks Like
+## 🧰 Tech Stack & Container Architecture
 
-| Service | URL / Port | Purpose | Default Credentials |
-|---|---|---|---|
-| **Web Application** | [http://localhost](http://localhost) (Port 80) | Multi-model chat interface & dashboard | Create account at `/register` |
-| **Dozzle Log Viewer** | [http://localhost:8080](http://localhost:8080) (Port 8080) | Real-time container logs & resource metrics | None (open LAN access) |
-| **MySQL Database** | `localhost:3306` (host) | Relational persistence (`db_my_coder`) | User: `root` / Pass: `root_password` |
+| Layer | Technology | Role |
+|---|---|---|
+| **Backend & API** | PHP 8.4, CodeIgniter 4, Shield Auth | Session/CSRF auth, REST API (`/api/v1/*`), parallel `curl_multi` AI fan-out, AES-256 key encryption |
+| **Frontend** | Vanilla JS, marked.js, DOMPurify, Prism.js | Multi-tab chat UI, folders, personas, Markdown & syntax highlighting |
+| **Database** | MySQL 8.4 (`shared-mysql`) | Persistent storage for users, conversations, folders, personas, messages, and encrypted model slots |
+| **Observability** | Dozzle (`shared-dozzle`) | Real-time browser log viewer and container telemetry via read-only Docker socket |
+| **Runtime** | Apache 2.4 + Docker Compose v2 | 3-container stack on `hosts-shared-network` with `restart: unless-stopped` |
+
+### How Containers Interact
+
+- **`my-coder-webapp` (`:80`)** serves the web UI and `/api/v1/*`, connects to **`shared-mysql` (`mysql:3306`)** over `hosts-shared-network`, and fans out parallel HTTPS requests to external frontier AI APIs using each user's encrypted API keys.
+- **`shared-mysql` (`127.0.0.1:3306`)** persists all data in the `mysql-data` volume (bound to localhost by default for safety) and passes a healthcheck before migrations run.
+- **`shared-dozzle` (`:8080`)** mounts `/var/run/docker.sock` read-only (`:ro`) to stream live container logs.
+- **Inter-repo sharing**: Standalone single-repo stack today; `hosts-shared-network`, `shared-mysql`, and `shared-dozzle` allow sibling containers on the same host to share DB/logging infrastructure. See [Architecture Overview](docs/architecture/overview.md).
 
 ---
 
-## 📋 Prerequisites
+## 🖥️ What "Running" Looks Like
 
-- **Git**
-- **Docker Engine** (24+) and **Docker Compose v2**
-
-*(Native installation without Docker requires PHP 8.4+, Composer, and MySQL 8.4; see [Native Setup Guide](docs/engineering/local-development.md)).*
+| Service | URL / Port | Purpose | Access / Credentials |
+|---|---|---|---|
+| **Web Application** | [http://localhost](http://localhost) (Port 80) | Multi-model chat interface & dashboard | Create account at `/register` |
+| **Dozzle Log Viewer** | [http://localhost:8080](http://localhost:8080) (Port 8080) | Real-time container logs & resource metrics | Configurable bind via `DOZZLE_BIND_IP` |
+| **MySQL Database** | `127.0.0.1:3306` (host) | Relational persistence (`db_my_coder`) | Auto-generated in `.env` (`MYSQL_ROOT_PASSWORD`) |
 
 ---
 
 ## ⚡ Setup and Run
 
-From a fresh clone, run the automated 13-stage deployment pipeline:
+**Prerequisites**: Git, Docker Engine 24+, and Docker Compose v2 *(for native setup without Docker, see [Local Development](docs/engineering/local-development.md))*.
+
+**Recommended (`git clone`)** — supports easy `git pull` updates *(pinned source `.zip`/`.tar.gz` snapshots are also available via GitHub Release tags)*:
 
 ```bash
-# 1. Clone the repository
 git clone https://github.com/Niccher/My-Coder-WebApp.git
 cd My-Coder-WebApp
-
-# 2. Run the automated deployment pipeline
 bash scripts/deploy.sh
 ```
 
-The script automatically detects your network IP, performs hardware pre-flight checks, configures `.env`, builds containers, executes database migrations, verifies service health, and outputs access URLs.
-
-### Stopping the Stack
+`scripts/deploy.sh` detects your host IP, copies [`.env.example`](.env.example) → `.env` (`chmod 600`), **dynamically generates unique infrastructure credentials** (`<container_name>_YYYY_MM_DD_<8-char-hex>` for MySQL + a 256-bit `hex2bin:` `encryption.key`), starts all 3 containers, runs migrations, and verifies health. Re-running `deploy.sh` preserves existing credentials safely.
 
 ```bash
+# Stop containers (preserves database volume)
 docker compose down
 ```
 
 ---
 
-## ⚙️ Configuration (User Editable)
+## 🔐 Secrets, Frontier Models & Multi-Tenant Privacy
 
-Variables configurable in `.env` (copied automatically from `.env.example`):
-
-| Variable | Default Value | Purpose |
-|---|---|---|
-| `app.baseURL` | `http://localhost/` | Public address of the web application |
-| `database.default.hostname` | `mysql` | MySQL container hostname |
-| `database.default.database` | `db_my_coder` | Application database name |
-| `database.default.password` | `root_password` | Database root password |
-| `AUTH_SEND_EMAIL_ON_REGISTER` | `false` | Disable email verification for self-hosted setups |
-
-*For full variable details, see [Configuration Reference](docs/user/configuration.md).*
+- **`.env.example` vs. `.env`**: `.env.example` is a secret-free template; live infrastructure credentials live only in the gitignored `.env` generated by `scripts/deploy.sh`.
+- **Frontier AI API Keys (BYOK)**: Never placed in `.env`. Each user enters their own provider keys in **Settings**; keys are encrypted at rest per user in MySQL (`AES-256-CTR`) and decrypted only in memory per request.
+- **Multi-Tenant Isolation & Scaling**: Every API endpoint scopes queries to `auth()->id()` so users can never access another tenant's chats, folders, personas, or keys. For scaling beyond ~20 users and privacy hardening (TLS, Redis, Dozzle lockdown), see [Threat Model & Data Governance](docs/architecture/threat-model.md) and [Architecture Overview](docs/architecture/overview.md).
 
 ---
 
@@ -76,19 +79,15 @@ Variables configurable in `.env` (copied automatically from `.env.example`):
 | Symptom | Quick Fix |
 |---|---|
 | **Port 80 or 8080 in use** | Stop conflicting processes (`sudo lsof -i :80`) or edit ports in `docker-compose.yml`. |
-| **MySQL not ready** | Check container logs in Dozzle (`http://localhost:8080`) or run `docker compose logs mysql`. |
-| **Permission denied on writable** | Run `docker compose exec my-coder chown -R www-data:www-data /var/www/html/writable`. |
+| **MySQL not ready / auth error** | Check `docker compose logs mysql`; ensure `.env` matches an existing `mysql-data` volume. |
+| **Permission denied on `writable/`** | Run `docker compose exec my-coder chown -R www-data:www-data /var/www/html/writable`. |
 
-*For extended diagnosis, see [Troubleshooting Guide](docs/user/troubleshooting.md).*
+*Extended diagnosis: [Troubleshooting Guide](docs/user/troubleshooting.md) · Full env reference: [Configuration Guide](docs/user/configuration.md).*
 
 ---
 
-## 🧑‍💻 Software Engineers
+## 📂 Repository Files & Software Engineers
 
-- **Engineering Index**: [docs/README.md](docs/README.md)
-- **Architecture Overview**: [docs/architecture/overview.md](docs/architecture/overview.md)
-- **Communication & Sequence Flows**: [docs/architecture/communication.md](docs/architecture/communication.md)
-- **REST API Contract**: [docs/api/openapi.yaml](docs/api/openapi.yaml)
-- **CodeIgniter 4 Service Guide**: [docs/services/codeigniter.md](docs/services/codeigniter.md)
-- **Making Changes & Recipes**: [docs/engineering/making-changes.md](docs/engineering/making-changes.md)
-- **Restart & Recovery Runbook**: [docs/runbooks/restart.md](docs/runbooks/restart.md)
+- **Branches**: `master` (stable releases & tags) · `dev` (active staging & Pull Requests)
+- **Standard files**: [`LICENSE`](LICENSE) (MIT) · [`CONTRIBUTING.md`](CONTRIBUTING.md) · [`.env.example`](.env.example) · [`.gitignore`](.gitignore) · [`docker-compose.yml`](docker-compose.yml)
+- **Engineering Docs**: [docs/README.md](docs/README.md) · [Architecture & Scaling](docs/architecture/overview.md) · [Threat Model & Privacy](docs/architecture/threat-model.md) · [REST API](docs/api/openapi.yaml)

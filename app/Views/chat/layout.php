@@ -31,7 +31,7 @@
     <link href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-okaidia.min.css" rel="stylesheet" />
     
     <!-- Custom CSS -->
-    <link rel="stylesheet" href="<?= base_url('css/chat.css')?>?v=<?= time() ?>">
+    <link rel="stylesheet" href="<?= base_url('css/chat.css') ?>?v=<?= file_exists(FCPATH . 'css/chat.css') ? filemtime(FCPATH . 'css/chat.css') : '1.0' ?>">
 </head>
 
 <body data-theme="dark">
@@ -67,7 +67,8 @@
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
 
     <!-- Custom Chat JS -->
-    <!-- Prism.js & Marked.js -->
+    <!-- DOMPurify, Prism.js & Marked.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.0.9/purify.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/marked/9.1.5/marked.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/prism.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-markup-templating.min.js"></script>
@@ -76,7 +77,7 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-php.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-css.min.js"></script>
 
-    <script src="<?= base_url('js/chat.js')?>?v=<?= time()?>"></script>
+    <script src="<?= base_url('js/chat.js') ?>?v=<?= file_exists(FCPATH . 'js/chat.js') ? filemtime(FCPATH . 'js/chat.js') : '1.0' ?>"></script>
 
     <!-- Custom Scripts from Views -->
     <?= $this->renderSection('scripts') ?>

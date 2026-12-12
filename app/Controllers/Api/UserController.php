@@ -54,8 +54,11 @@ class UserController extends BaseController
             }
 
             // Remove old avatar if exists
-            if ($user->avatar && file_exists($uploadPath . $user->avatar)) {
-                unlink($uploadPath . $user->avatar);
+            if ($user->avatar) {
+                $oldAvatarPath = $uploadPath . basename($user->avatar);
+                if (is_file($oldAvatarPath)) {
+                    unlink($oldAvatarPath);
+                }
             }
 
             $avatar->move($uploadPath, $newName);

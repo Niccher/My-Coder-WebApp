@@ -1,26 +1,37 @@
 # Contributing Guidelines
 
-First off, thank you for considering contributing to this project!
+Thank you for your interest in contributing to **My Coder WebApp**!
 
-## How can I contribute?
+This project started as a **hobby project** that is **still a work in progress**, and fellow developers of all experience levels are warmly welcome to help build, test, and scale it.
 
-### Reporting Bugs
-- Ensure the bug was not already reported by searching on GitHub under Issues.
-- If you're unable to find an open issue addressing the problem, open a new one. Be sure to include a title and clear description, as much relevant information as possible, and a code sample or an executable test case demonstrating the expected behavior that is not occurring.
+## Branching Workflow
 
-### Suggesting Enhancements
-- Open a new issue with a clear title and description of the suggested enhancement.
-- Provide step-by-step instructions on how the enhancement should work.
+This repository uses a two-branch model:
 
-### Pull Requests
-1. Fork the repo and create your branch from `main` or `master`.
-2. If you've added code that should be tested, add tests.
-3. If you've changed APIs, update the documentation.
-4. Ensure the test suite passes.
-5. Make sure your code lints (check the `.editorconfig`).
-6. Issue that pull request!
+- **`master`** — Stable, reviewed releases. Do not push directly to `master`.
+- **`dev`** — Active staging branch where all new features, bug fixes, and documentation updates land before being merged into `master` via Pull/Merge Request.
 
-## Code Style
+## How You Can Help
 
-- Please adhere to the rules defined in the `.editorconfig` file.
-- We follow standard PHP coding conventions (PSR-12).
+- **Add automated tests**: Help build out the PHPUnit test suite (`composer test`) for controllers, models, and encryption helpers.
+- **New AI providers**: Add provider adapters in `app/Controllers/Api/ChatController.php` and UI slot options.
+- **UI/UX improvements**: Enhance the chat workspace (`public/js/chat.js`, `public/css/chat.css`, `app/Views/chat/`).
+- **Scalability & ops**: Redis session/caching support, rate limiting, and deployment hardening.
+- **Bug reports & docs**: Report issues or improve guides in `docs/`.
+
+## Reporting Bugs & Suggesting Enhancements
+
+- Search existing GitHub Issues first to avoid duplicates.
+- Open an issue with a clear title, reproduction steps, environment details (Docker vs. native), and expected vs. actual behavior.
+
+## Submitting a Pull Request
+
+1. Fork the repository and create your feature/fix branch from **`dev`**:
+   ```bash
+   git checkout dev
+   git checkout -b feat/your-feature-name
+   ```
+2. Follow PSR-12 coding style and the rules in `.editorconfig`.
+3. Keep secrets out of Git — never commit `.env`, `.env.docker`, or API keys.
+4. Update `docs/api/openapi.yaml` or `docs/` if you change endpoints, schemas, or setup steps.
+5. Open a Pull Request targeting the **`dev`** branch with a clear description of what changed and why.

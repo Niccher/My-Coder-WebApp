@@ -21,7 +21,7 @@ class SettingsController extends BaseController
 
     /**
      * GET /api/v1/settings
-     * Returns the current user's model config for all 4 slots.
+     * Returns the current user's model config for all 7 slots.
      * API keys are masked (only first/last 4 chars visible).
      */
     public function index(): ResponseInterface
@@ -51,10 +51,9 @@ class SettingsController extends BaseController
      *
      * Body (JSON):
      *   slots: [
-     *     { slot: 1, model_name: "Gemini 1.5 Flash", provider: "gemini", api_key: "AIza..." },
-     *     { slot: 2, model_name: "DeepSeek R1",      provider: "deepseek", api_key: "sk-..." },
-     *     { slot: 3, model_name: "Grok-2",           provider: "grok",     api_key: "xai-..." },
-     *     { slot: 4, model_name: "GPT-4o",           provider: "openai",   api_key: "sk-..." },
+     *     { slot: 1, model_name: "Gemini 2.5 Flash", provider: "gemini", api_key: "AIza..." },
+     *     ...
+     *     { slot: 7, model_name: "GPT-4o",           provider: "openai", api_key: "sk-..." },
      *   ]
      *
      * If api_key is empty or starts with "****", the existing key is preserved.

@@ -77,16 +77,18 @@ $routes->group('', ['namespace' => '\CodeIgniter\Shield\Controllers'], static fu
     $routes->post('auth/a/verify', 'ActionController::verify', ['as' => 'auth-action-verify']);
 });
 
-// Debug Routes for viewing Error Pages
-$routes->group('debug', static function ($routes) {
-    $routes->get('400', static fn() => view('errors/html/error_400', ['message' => 'Invalid parameters sent.']));
-    $routes->get('401', static fn() => view('errors/html/error_401', ['message' => 'Session expired.']));
-    $routes->get('403', static fn() => view('errors/html/error_403', ['message' => 'Access to this resource requires admin privileges.']));
-    $routes->get('404', static fn() => view('errors/html/error_404', ['message' => 'The page you requested was not found.']));
-    $routes->get('500', static fn() => view('errors/html/production', ['message' => 'Database connection failed.']));
-    $routes->get('502', static fn() => view('errors/html/error_502', ['message' => 'Upstream server returned an invalid response.']));
-    $routes->get('503', static fn() => view('errors/html/error_503', ['message' => 'Server is undergoing scheduled maintenance.']));
-    $routes->get('4xx', static fn() => view('errors/html/error_4xx', ['message' => 'Generic client error.']));
-    $routes->get('5xx', static fn() => view('errors/html/error_5xx', ['message' => 'Generic server error.']));
-});
+// Debug Routes for viewing Error Pages (non-production only)
+if (ENVIRONMENT !== 'production') {
+    $routes->group('debug', static function ($routes) {
+        $routes->get('400', static fn() => view('errors/html/error_400', ['message' => 'Invalid parameters sent.']));
+        $routes->get('401', static fn() => view('errors/html/error_401', ['message' => 'Session expired.']));
+        $routes->get('403', static fn() => view('errors/html/error_403', ['message' => 'Access to this resource requires admin privileges.']));
+        $routes->get('404', static fn() => view('errors/html/error_404', ['message' => 'The page you requested was not found.']));
+        $routes->get('500', static fn() => view('errors/html/production', ['message' => 'Database connection failed.']));
+        $routes->get('502', static fn() => view('errors/html/error_502', ['message' => 'Upstream server returned an invalid response.']));
+        $routes->get('503', static fn() => view('errors/html/error_503', ['message' => 'Server is undergoing scheduled maintenance.']));
+        $routes->get('4xx', static fn() => view('errors/html/error_4xx', ['message' => 'Generic client error.']));
+        $routes->get('5xx', static fn() => view('errors/html/error_5xx', ['message' => 'Generic server error.']));
+    });
+}
 

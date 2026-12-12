@@ -3,77 +3,94 @@
 namespace App\Controllers\Api;
 
 use App\Controllers\BaseController;
+use App\Models\FolderModel;
 use CodeIgniter\API\ResponseTrait;
+use CodeIgniter\HTTP\ResponseInterface;
 use Config\Database;
 
 class FoldersController extends BaseController
 {
     use ResponseTrait;
 
-    public function index()
+    /**
+     * GET /api/v1/folders
+     * Returns all folders belonging to the authenticated user.
+     */
+    public function index(): ResponseInterface
     {
-        $userId = auth()->id();
-        $db = Database::connect();
-        $folders = $db->table('folders')
-                      ->where('user_id', $userId)
-                      ->orderBy('name', 'ASC')
-                      ->get()
-                      ->getResultArray();
+        $userId      = auth()->id();
+        $folderModel = new FolderModel();
 
-        return $this->respond($folders);
+        return $this->respond($folderModel->getForUser($userId));
     }
 
-    public function save($id = null)
+    /**
+     * POST /api/v1/folders
+     * PUT/PATCH /api/v1/folders/{id}
+     * Creates or updates a folder.
+     */
+    public function save(?int $id = null): ResponseInterface
     {
-        $userId = auth()->id();
-        $body = $this->request->getJSON(true) ?? [];
-        $name = trim($body['name'] ?? '');
-        $id = $id ?? (int) ($body['id'] ?? 0);
+        $userId      = auth()->id();
+        $body        = $this->request->getJSON(true) ?? [];
+        $name        = trim($body['name'] ?? '');
+        $id          = $id ?? (int) ($body['id'] ?? 0);
+        $folderModel = new FolderModel();
 
         if (empty($name)) {
-            return $this->fail('Folder name is required', 422);
+            return $this->fail('Folder name is required.', 422);
         }
 
-        $db = Database::connect();
         if ($id > 0) {
-            $folder = $db->table('folders')->where('id', $id)->where('user_id', $userId)->get()->getRow();
+            $folder = $folderModel->where('id', $id)->where('user_id', $userId)->first();
             if (!$folder) {
-                return $this->failNotFound('Folder not found');
+                return $this->failNotFound('Folder not found.');
             }
-            $db->table('folders')->where('id', $id)->where('user_id', $userId)->update([
-                'name'       => $name,
-                'updated_at' => date('Y-m-d H:i:s'),
+
+            $folderModel->update($id, ['name' => $name]);
+
+            return $this->respond([
+                'id'      => $id,
+                'name'    => $name,
+                'message' => 'Folder updated successfully.',
             ]);
-            return $this->respond(['id' => $id, 'name' => $name, 'message' => 'Folder updated successfully']);
         }
 
-        $data = [
-            'user_id'    => $userId,
-            'name'       => $name,
-            'created_at' => date('Y-m-d H:i:s'),
-            'updated_at' => date('Y-m-d H:i:s'),
-        ];
+        $newId = $folderModel->insert([
+            'user_id' => $userId,
+            'name'    => $name,
+        ], true);
 
-        $db->table('folders')->insert($data);
-        return $this->respondCreated(['id' => $db->insertID(), 'name' => $name]);
+        return $this->respondCreated([
+            'id'   => $newId,
+            'name' => $name,
+        ]);
     }
 
-    public function delete($id)
+    /**
+     * DELETE /api/v1/folders/{id}
+     * Deletes a folder and unlinks all conversations previously in it.
+     */
+    public function delete(int $id): ResponseInterface
     {
-        $userId = auth()->id();
-        $db = Database::connect();
+        $userId      = auth()->id();
+        $folderModel = new FolderModel();
 
         // Check ownership
-        $folder = $db->table('folders')->where('id', $id)->where('user_id', $userId)->get()->getRow();
+        $folder = $folderModel->where('id', $id)->where('user_id', $userId)->first();
         if (!$folder) {
-            return $this->failNotFound('Folder not found');
+            return $this->failNotFound('Folder not found.');
         }
 
         // Unlink conversations belonging to this user
-        $db->table('conversations')->where('folder_id', $id)->where('user_id', $userId)->update(['folder_id' => null]);
-        
+        $db = Database::connect();
+        $db->table('conversations')
+            ->where('folder_id', $id)
+            ->where('user_id', $userId)
+            ->update(['folder_id' => null]);
+
         // Delete folder strictly for this user
-        $db->table('folders')->where('id', $id)->where('user_id', $userId)->delete();
+        $folderModel->delete($id);
 
         return $this->respondDeleted(['id' => $id]);
     }

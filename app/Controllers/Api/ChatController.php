@@ -158,12 +158,13 @@ class ChatController extends BaseController
         $convModel->builder()->set('updated_at', date('Y-m-d H:i:s'))->where('id', $conversationId)->update();
 
         return $this->respond([
-            'conversation_id' => $conversationId,
-            'uuid'            => $uuid,
-            'persona_id'      => $personaId,
-            'user_message_id' => $userMsgId,
-            'models'          => $modelResults,
-            'master_eval'     => $masterEval,
+            'conversation_id'   => $conversationId,
+            'uuid'              => $uuid,
+            'persona_id'        => $personaId,
+            'user_message_id'   => $userMsgId,
+            'models'            => $modelResults,
+            'master_eval'       => $masterEval,
+            'master_model_name' => $settings[7]['model_name'] ?? 'Master Evaluation',
         ]);
     }
 

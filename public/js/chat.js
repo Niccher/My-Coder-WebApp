@@ -66,6 +66,12 @@ $(document).ready(function() {
         gfm: true
     });
 
+    window.renderSafeMarkdown = function(content) {
+        if (!content) return '';
+        const raw = marked.parse(content);
+        return (typeof DOMPurify !== 'undefined') ? DOMPurify.sanitize(raw) : raw;
+    };
+
     // Global copy function
     window.copyToClipboard = function(btn) {
         const $btn = $(btn);
@@ -525,7 +531,7 @@ $(document).ready(function() {
         const timestampStr = getFullTimestamp();
         let messageContent = text;
         if (role === 'ai') {
-            messageContent = marked.parse(text);
+            messageContent = renderSafeMarkdown(text);
         } else {
             messageContent = escapeHtml(text);
         }
@@ -554,10 +560,14 @@ $(document).ready(function() {
 
     // Icon map for known providers
     const providerIcons = {
-        gemini:   'fa-microchip',
-        deepseek: 'fa-brain',
-        grok:     'fa-bolt',
-        openai:   'fa-robot',
+        gemini:     'fa-microchip',
+        deepseek:   'fa-brain',
+        grok:       'fa-bolt',
+        openai:     'fa-robot',
+        kimi:       'fa-moon',
+        minimax:    'fa-comments',
+        groq:       'fa-gauge-high',
+        openrouter: 'fa-network-wired',
     };
     const kanbanClasses = ['kanban-bg-primary', 'kanban-bg-success', 'kanban-bg-info', 'kanban-bg-warning', 'kanban-bg-secondary', 'kanban-bg-dark'];
 
@@ -724,7 +734,7 @@ $(document).ready(function() {
         const interval = setInterval(() => {
             if (i < words.length) {
                 const currentContent = words.slice(0, i + 1).join(' ');
-                $el.html(marked.parse(currentContent));
+                $el.html(renderSafeMarkdown(currentContent));
                 i++;
                 scrollToBottom();
             } else {
@@ -1184,7 +1194,7 @@ $(document).ready(function() {
                         html += `<div style="margin-bottom: 20px; padding: 15px; border: 1px solid #eee; border-radius: 8px; background: ${msg.role === 'user' ? '#fdfdfd' : '#f4fbff'}; page-break-inside: avoid;">`;
                         html += `<div style="margin-bottom: 10px; font-size: 0.9em; color: #555;">${sender}</div>`;
                         // parse markdown but apply some reset styles so it looks ok without Bootstrap
-                        let parsed = marked.parse(msg.content);
+                        let parsed = renderSafeMarkdown(msg.content);
                         parsed = parsed.replace(/<pre>/g, '<pre style="background:#2d2d2d; color:#ccc; padding:15px; border-radius:5px; overflow-x:auto;">');
                         parsed = parsed.replace(/<code>/g, '<code style="font-family:monospace; background:rgba(0,0,0,0.05); padding:2px 4px; border-radius:3px;">');
                         html += `<div>${parsed}</div>`;

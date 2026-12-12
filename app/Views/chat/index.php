@@ -432,8 +432,11 @@
                 $quickSlots = [
                     ['slot' => 1, 'label' => 'Primary Model 1', 'badge_class' => 'bg-primary'],
                     ['slot' => 2, 'label' => 'Primary Model 2', 'badge_class' => 'bg-success'],
-                    ['slot' => 3, 'label' => 'Primary Model 3', 'badge_class' => 'bg-info text-dark'],
-                    ['slot' => 4, 'label' => 'Master Model ★',  'badge_class' => 'bg-danger'],
+                    ['slot' => 3, 'label' => 'Primary Model 3', 'badge_class' => 'bg-warning text-dark'],
+                    ['slot' => 4, 'label' => 'Primary Model 4', 'badge_class' => 'bg-info'],
+                    ['slot' => 5, 'label' => 'Primary Model 5', 'badge_class' => 'bg-secondary'],
+                    ['slot' => 6, 'label' => 'Primary Model 6', 'badge_class' => 'bg-dark text-white'],
+                    ['slot' => 7, 'label' => 'Master Model ★',  'badge_class' => 'bg-danger'],
                 ];
                 foreach ($quickSlots as $qs): ?>
                 <div class="d-flex align-items-center gap-3 mb-3 p-3 rounded-3 bg-themed border border-themed">
@@ -441,7 +444,7 @@
                     <div class="provider-icon-badge d-flex align-items-center justify-content-center rounded-circle shadow-sm fw-bold text-white flex-shrink-0"
                          id="quick_icon_<?= $qs['slot'] ?>"
                          style="width:38px;height:38px;font-size:0.75rem;background:#6c757d;transition:background 0.3s;">
-                        <?= $qs['slot'] == 4 ? '<i class="fa-solid fa-star"></i>' : $qs['slot'] ?>
+                        <?= $qs['slot'] == 7 ? '<i class="fa-solid fa-star"></i>' : $qs['slot'] ?>
                     </div>
                     <!-- Labels + Selects -->
                     <div class="flex-grow-1">
@@ -565,12 +568,13 @@
 <?= $this->section('scripts') ?>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/js-yaml/4.1.0/js-yaml.min.js"></script>
+<?php $currentUser = auth()->user(); ?>
 <script>
 window.serverData = { 
-    chatUuid: '<?= esc($chatUuid ?? '') ?>',
-    userName: '<?= esc(auth()->user()->username ?? 'User') ?>',
-    userInitials: '<?= strtoupper(substr(auth()->user()->username ?? 'U', 0, 2)) ?>',
-    userAvatar: '<?= auth()->user()->avatar ? base_url('uploads/avatars/' . auth()->user()->avatar) : '' ?>'
+    chatUuid: '<?= esc($chatUuid ?? '', 'js') ?>',
+    userName: '<?= esc($currentUser?->username ?? 'User', 'js') ?>',
+    userInitials: '<?= strtoupper(substr($currentUser?->username ?? 'U', 0, 2)) ?>',
+    userAvatar: '<?= $currentUser?->avatar ? esc(base_url('uploads/avatars/' . $currentUser->avatar), 'js') : '' ?>'
 };
 </script>
 <script>
@@ -600,7 +604,7 @@ $(document).ready(function () {
         if (meta) {
             $icon.css('background', meta.bg).html(`<span>${meta.initials}</span>`);
         } else {
-            $icon.css('background', '#6c757d').html(slot == 4 ? '<i class="fa-solid fa-star"></i>' : slot);
+            $icon.css('background', '#6c757d').html(slot == 7 ? '<i class="fa-solid fa-star"></i>' : slot);
         }
     });
 
@@ -653,9 +657,9 @@ $(document).ready(function () {
         $master.empty();
 
         let hasReadyModel = false;
-        const btnClasses = ['btn-outline-primary', 'btn-outline-success', 'btn-outline-info'];
+        const btnClasses = ['btn-outline-primary', 'btn-outline-success', 'btn-outline-info', 'btn-outline-warning', 'btn-outline-secondary', 'btn-outline-dark'];
 
-        for (let i = 1; i <= 3; i++) {
+        for (let i = 1; i <= 6; i++) {
             const s = data[i];
             if (s && s.has_key && s.model_name) {
                 hasReadyModel = true;
@@ -668,8 +672,8 @@ $(document).ready(function () {
             $primary.append(`<button class="btn btn-sm btn-outline-danger rounded-pill px-3 fw-semibold active-model-btn" data-bs-toggle="modal" data-bs-target="#settingsModal"><i class="fa-solid fa-triangle-exclamation me-1 pe-none"></i> API Key Required - Click to Configure</button>`);
         }
 
-        if (data[4] && data[4].has_key && data[4].model_name) {
-            $master.append(`<button class="btn btn-sm btn-outline-secondary rounded-pill px-3 fw-semibold active-model-btn" data-bs-toggle="modal" data-bs-target="#settingsModal" style="font-size: 0.75rem;"><i class="fa-solid fa-star me-1 text-warning pe-none"></i> Evaluated by ${escapeHtml(data[4].model_name)}</button>`);
+        if (data[7] && data[7].has_key && data[7].model_name) {
+            $master.append(`<button class="btn btn-sm btn-outline-secondary rounded-pill px-3 fw-semibold active-model-btn" data-bs-toggle="modal" data-bs-target="#settingsModal" style="font-size: 0.75rem;"><i class="fa-solid fa-star me-1 text-warning pe-none"></i> Evaluated by ${escapeHtml(data[7].model_name)}</button>`);
         }
     }
 
@@ -699,7 +703,7 @@ $(document).ready(function () {
         if (meta) {
             $icon.css('background', meta.bg).html(`<span>${meta.initials}</span>`);
         } else {
-            $icon.css('background', '#6c757d').html(slot == 4 ? '<i class="fa-solid fa-star"></i>' : slot);
+            $icon.css('background', '#6c757d').html(slot == 7 ? '<i class="fa-solid fa-star"></i>' : slot);
         }
     });
 
@@ -727,7 +731,7 @@ $(document).ready(function () {
             data:        JSON.stringify({ slots }),
             success: function () {
                 // Clear key inputs after saving, reload statuses
-                for (let i = 1; i <= 4; i++) $(`#model_apikey_${i}`).val('');
+                for (let i = 1; i <= 7; i++) $(`#model_apikey_${i}`).val('');
                 loadModelSettings();
                 const $status = $('#model-save-status');
                 $status.show().html('<div class="alert alert-success py-2 mb-0"><i class="fa-solid fa-check-circle me-1"></i> Settings saved successfully.</div>');
