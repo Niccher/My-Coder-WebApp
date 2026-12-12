@@ -4,7 +4,7 @@ set -e
 export DB_HOST="${DB_HOST:-mysql}"
 export DB_PORT="${DB_PORT:-3306}"
 export DB_USER="${DB_USER:-root}"
-export DB_PASSWORD="${DB_PASSWORD:-root_password}"
+export DB_PASSWORD="${DB_PASSWORD:-}"
 export DB_DATABASE="${DB_DATABASE:-db_my_coder}"
 
 # Wait for MySQL to be fully ready and accepting queries on target database
@@ -15,7 +15,7 @@ while ! php -r '
     $h = getenv("DB_HOST") ?: "mysql";
     $p = (int)(getenv("DB_PORT") ?: 3306);
     $u = getenv("DB_USER") ?: "root";
-    $pw = getenv("DB_PASSWORD") ?: "root_password";
+    $pw = getenv("DB_PASSWORD") ?: "";
     $db = getenv("DB_DATABASE") ?: "db_my_coder";
     mysqli_report(MYSQLI_REPORT_OFF);
     $m = @new mysqli($h, $u, $pw, $db, $p);
@@ -42,7 +42,7 @@ mkdir -p /var/www/html/writable/cache \
          /var/www/html/writable/logs \
          /var/www/html/writable/debugbar \
          /var/www/html/writable/uploads
-chmod -R 777 /var/www/html/writable
+chmod -R 775 /var/www/html/writable
 chown -R www-data:www-data /var/www/html/writable
 
 # Run migrations (safe to run multiple times — only applies pending migrations)

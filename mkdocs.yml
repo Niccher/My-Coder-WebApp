@@ -21,6 +21,7 @@ nav:
       - Overview: docs/architecture/overview.md
       - Communication & Flows: docs/architecture/communication.md
       - Data & Storage: docs/architecture/data-and-storage.md
+      - Threat Model & Governance: docs/architecture/threat-model.md
   - API Reference:
       - OpenAPI Specification: docs/api/openapi.yaml
   - Services:

@@ -11,9 +11,10 @@ If you only need to **run or operate** the platform, refer to the root [README.m
 | I want to… | Resource | Description |
 |---|---|---|
 | **Run without coding** | [../README.md](../README.md) | 1-click Docker deployment and operator run instructions |
-| **Understand the Architecture** | [architecture/overview.md](architecture/overview.md) | C4 container model, network topology, and trust boundaries |
+| **Understand the Architecture** | [architecture/overview.md](architecture/overview.md) | C4 container model, scaling tiers, network topology, and trust boundaries |
 | **Inspect Service Communication** | [architecture/communication.md](architecture/communication.md) | Multi-model parallel inference flow & sequence diagrams |
 | **Inspect Data & Storage** | [architecture/data-and-storage.md](architecture/data-and-storage.md) | MySQL schema, API key encryption, and Redis/MinIO analysis |
+| **Review Threat Model & Privacy** | [architecture/threat-model.md](architecture/threat-model.md) | STRIDE analysis, multi-tenant isolation, and data governance |
 | **Explore the REST API** | [api/openapi.yaml](api/openapi.yaml) | Full OpenAPI 3.0 specification for all REST endpoints |
 | **Work on CodeIgniter 4** | [services/codeigniter.md](services/codeigniter.md) | Controllers, Shield auth, routes, and Spark CLI |
 | **Set Up Native Development** | [engineering/local-development.md](engineering/local-development.md) | Developing locally without container rebuild overhead |

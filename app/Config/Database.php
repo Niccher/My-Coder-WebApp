@@ -28,7 +28,7 @@ class Database extends Config
         'DSN'          => '',
         'hostname'     => 'mysql',
         'username'     => 'root',
-        'password'     => 'root_password',
+        'password'     => '',
         'database'     => 'db_my_coder',
         'DBDriver'     => 'MySQLi',
         'DBPrefix'     => '',
