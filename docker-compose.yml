@@ -26,7 +26,7 @@ services:
       - shared-network
 
   dozzle:
-    image: amir20/dozzle:latest
+    image: amir20/dozzle:v8.12.2
     container_name: shared-dozzle
     restart: unless-stopped
     ports:
