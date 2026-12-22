@@ -7,7 +7,7 @@
     <title>
         <?= $title ?? 'myCoder Chat'?>
     </title>
-    
+
     <?= csrf_meta() ?>
 
     <!-- Favicon -->
@@ -29,7 +29,10 @@
 
     <!-- Prism.js for code highlighting -->
     <link href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-okaidia.min.css" rel="stylesheet" />
-    
+
+    <!-- KaTeX for math rendering -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+
     <!-- Custom CSS -->
     <link rel="stylesheet" href="<?= base_url('css/chat.css') ?>?v=<?= file_exists(FCPATH . 'css/chat.css') ? filemtime(FCPATH . 'css/chat.css') : '1.0' ?>">
 </head>
@@ -58,16 +61,63 @@
 
             <?= $this->renderSection('content')?>
         </main>
+
+        <!-- Slide-out Live Artifact / Preview Drawer -->
+        <aside id="artifact-drawer" class="artifact-drawer" aria-hidden="true">
+            <div class="artifact-drawer-header d-flex align-items-center justify-content-between px-3 py-2 border-bottom border-themed">
+                <div class="d-flex align-items-center gap-2 min-width-0">
+                    <span class="badge bg-primary bg-opacity-25 text-primary" id="artifact-lang-badge">HTML</span>
+                    <span class="fw-semibold small text-truncate" id="artifact-title">Live Preview</span>
+                </div>
+                <div class="d-flex align-items-center gap-1 flex-shrink-0">
+                    <div class="btn-group btn-group-sm me-1" role="group" aria-label="Artifact view mode">
+                        <button type="button" class="btn btn-outline-secondary active" id="artifact-tab-preview" title="Rendered Preview">
+                            <i class="fa-solid fa-eye me-1"></i>Preview
+                        </button>
+                        <button type="button" class="btn btn-outline-secondary" id="artifact-tab-code" title="Source Code">
+                            <i class="fa-solid fa-code me-1"></i>Code
+                        </button>
+                    </div>
+                    <button type="button" class="btn btn-sm btn-link text-themed p-1" id="artifact-refresh-btn" title="Reload Preview">
+                        <i class="fa-solid fa-rotate-right"></i>
+                    </button>
+                    <button type="button" class="btn btn-sm btn-link text-themed p-1" id="artifact-copy-btn" title="Copy Code">
+                        <i class="fa-regular fa-copy"></i>
+                    </button>
+                    <button type="button" class="btn btn-sm btn-link text-themed p-1" id="artifact-download-btn" title="Download File">
+                        <i class="fa-solid fa-download"></i>
+                    </button>
+                    <button type="button" class="btn btn-sm btn-link text-themed p-1" id="artifact-expand-btn" title="Toggle Wide Mode">
+                        <i class="fa-solid fa-up-right-and-down-left-from-center"></i>
+                    </button>
+                    <button type="button" class="btn btn-sm btn-link text-themed p-1" id="artifact-close-btn" title="Close Preview">
+                        <i class="fa-solid fa-xmark fs-6"></i>
+                    </button>
+                </div>
+            </div>
+            <div class="artifact-drawer-body flex-grow-1 position-relative">
+                <div id="artifact-preview-pane" class="w-100 h-100">
+                    <iframe id="artifact-sandbox-frame"
+                            class="w-100 h-100 border-0"
+                            sandbox="allow-scripts"
+                            referrerpolicy="no-referrer"
+                            title="Sandboxed Artifact Preview"></iframe>
+                    <div id="artifact-rich-stage" class="w-100 h-100 overflow-auto p-4 d-none"></div>
+                </div>
+                <div id="artifact-code-pane" class="w-100 h-100 overflow-auto p-3 d-none">
+                    <pre class="m-0 p-3 rounded-3" style="background: #212529;"><code id="artifact-code-content"></code></pre>
+                </div>
+            </div>
+        </aside>
     </div>
 
-    <!-- jQuery (needed for Bootstrap optionally, and our custom script) -->
+    <!-- jQuery -->
     <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
 
     <!-- Bootstrap Bundle with Popper -->
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
 
-    <!-- Custom Chat JS -->
-    <!-- DOMPurify, Prism.js & Marked.js -->
+    <!-- DOMPurify, Marked.js, Prism.js -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.0.9/purify.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/marked/9.1.5/marked.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/prism.min.js"></script>
@@ -76,6 +126,13 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-javascript.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-php.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-css.min.js"></script>
+
+    <!-- KaTeX & Auto-Render -->
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+
+    <!-- Mermaid.js for diagrams -->
+    <script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js"></script>
 
     <script src="<?= base_url('js/chat.js') ?>?v=<?= file_exists(FCPATH . 'js/chat.js') ? filemtime(FCPATH . 'js/chat.js') : '1.0' ?>"></script>
 

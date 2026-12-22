@@ -20,11 +20,13 @@ $apiRoutes = static function ($routes) {
     // Chat action (multi-model orchestration)
     $routes->post('chat', 'ChatController::send');
 
-    // Settings (GET, POST, PUT, PATCH)
+    // Settings (GET, POST, PUT, PATCH) & Live Model Discovery
     $routes->get('settings', 'SettingsController::index');
     $routes->post('settings', 'SettingsController::save');
     $routes->put('settings', 'SettingsController::save');
     $routes->patch('settings', 'SettingsController::save');
+    $routes->patch('settings/slot/(:num)/toggle', 'SettingsController::toggleSlot/$1');
+    $routes->post('models/discover', 'SettingsController::discoverModels');
 
     // Conversations resource (GET, POST branch, PUT/PATCH, DELETE)
     $routes->get('conversations/paginated', 'ConversationsController::listPaginated');

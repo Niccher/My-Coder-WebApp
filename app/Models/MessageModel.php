@@ -8,7 +8,7 @@ class MessageModel extends Model
 {
     protected $table      = 'messages';
     protected $primaryKey = 'id';
-    protected $allowedFields = ['conversation_id', 'role', 'model_name', 'content'];
+    protected $allowedFields = ['conversation_id', 'role', 'model_name', 'content', 'reasoning', 'reasoning_ms'];
     protected $useTimestamps = true;
     protected $updatedField  = ''; // messages are immutable
 
@@ -36,15 +36,22 @@ class MessageModel extends Model
     }
 
     /**
-     * Save an AI model response
+     * Save an AI model response (with optional reasoning trace and duration)
      */
-    public function saveAiMessage(int $conversationId, string $modelName, string $content): int
-    {
+    public function saveAiMessage(
+        int $conversationId,
+        string $modelName,
+        string $content,
+        ?string $reasoning = null,
+        ?int $reasoningMs = null
+    ): int {
         return $this->insert([
             'conversation_id' => $conversationId,
             'role'            => 'ai',
             'model_name'      => $modelName,
             'content'         => $content,
+            'reasoning'       => ($reasoning !== null && trim($reasoning) !== '') ? $reasoning : null,
+            'reasoning_ms'    => ($reasoningMs !== null && $reasoningMs > 0) ? $reasoningMs : null,
         ], true);
     }
 }

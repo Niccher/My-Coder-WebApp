@@ -3,9 +3,13 @@
         <img src="<?= base_url('favicon.png') ?>" alt="Logo" class="rounded-3 shadow-sm" style="width: 40px; height: 40px;">
         <span class="fs-4 fw-bold tracking-tight text-main" style="background: linear-gradient(to right, #4285f4, #d96570); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">myCoder chat</span>
     </div>
-    <div class="p-3">
+    <div class="p-3 d-flex flex-column gap-2">
         <button class="new-chat-btn w-100">
             <i class="fa-solid fa-plus me-2"></i> New Chat
+        </button>
+        <button type="button" class="btn btn-sm btn-outline-secondary w-100 d-flex align-items-center justify-content-between rounded-pill px-3 py-2 cmd-palette-trigger" id="open-command-palette-btn" title="Quick Switcher (Ctrl+K)">
+            <span><i class="fa-solid fa-magnifying-glass me-2 opacity-75"></i>Quick Switch</span>
+            <kbd class="cmd-kbd">Ctrl K</kbd>
         </button>
     </div>
 

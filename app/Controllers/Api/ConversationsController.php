@@ -167,6 +167,8 @@ class ConversationsController extends BaseController
                 'role'            => $msg['role'],
                 'model_name'      => $msg['model_name'] ?? null,
                 'content'         => $msg['content'],
+                'reasoning'       => $msg['reasoning'] ?? null,
+                'reasoning_ms'    => $msg['reasoning_ms'] ?? null,
             ]);
         }
 
