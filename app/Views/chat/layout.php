@@ -134,7 +134,8 @@
     <!-- Mermaid.js for diagrams -->
     <script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js"></script>
 
-    <script src="<?= base_url('js/chat.js') ?>?v=<?= file_exists(FCPATH . 'js/chat.js') ? filemtime(FCPATH . 'js/chat.js') : '1.0' ?>"></script>
+    <!-- Modular ES Module Chat Workspace -->
+    <script type="module" src="<?= base_url('js/chat/app.js') ?>?v=<?= file_exists(FCPATH . 'js/chat/app.js') ? filemtime(FCPATH . 'js/chat/app.js') : '2.0' ?>"></script>
 
     <!-- Custom Scripts from Views -->
     <?= $this->renderSection('scripts') ?>

@@ -449,9 +449,9 @@ class ProviderRegistry
         $ids = array_values(array_unique($ids));
         sort($ids, SORT_NATURAL | SORT_FLAG_CASE);
 
-        // Cap very large catalogs (e.g. OpenRouter 300+ models) reasonably while keeping full utility
-        if (count($ids) > 250) {
-            $ids = array_slice($ids, 0, 250);
+        // Generous ceiling so full OpenRouter catalogs (including qwen/*, x-ai/*) are never clipped
+        if (count($ids) > 800) {
+            $ids = array_slice($ids, 0, 800);
         }
 
         return $ids;

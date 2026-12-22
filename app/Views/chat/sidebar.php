@@ -87,6 +87,7 @@
                     <ul class="dropdown-menu shadow" style="width: 240px;">
                         <li><h6 class="dropdown-header px-3 text-truncate" id="sidebar-email"><?= esc($sidebarUser?->email ?? 'Account') ?></h6></li>
                         <li><hr class="dropdown-divider"></li>
+                        <li><a class="dropdown-item py-2 export-chat-btn" href="#" data-format="markdown"><i class="fa-brands fa-markdown me-2"></i> Export as Markdown</a></li>
                         <li><a class="dropdown-item py-2 export-chat-btn" href="#" data-format="json"><i class="fa-solid fa-file-code me-2"></i> Export as JSON</a></li>
                         <li><a class="dropdown-item py-2 export-chat-btn" href="#" data-format="xml"><i class="fa-solid fa-code me-2"></i> Export as XML</a></li>
                         <li><a class="dropdown-item py-2 export-chat-btn" href="#" data-format="yaml"><i class="fa-solid fa-file-lines me-2"></i> Export as YAML</a></li>

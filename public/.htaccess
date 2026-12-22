@@ -11,6 +11,11 @@
 # Disable directory browsing
 Options -Indexes
 
+# Prevent Apache mod_deflate from buffering Server-Sent Events (SSE)
+<IfModule mod_setenvif.c>
+    SetEnvIf Request_URI "^/api/v1/chat/stream$" no-gzip dont-vary
+</IfModule>
+
 # ----------------------------------------------------------------------
 # Rewrite engine
 # ----------------------------------------------------------------------

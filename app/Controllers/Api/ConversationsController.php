@@ -160,15 +160,22 @@ class ConversationsController extends BaseController
         $branchTitle  = mb_substr($conv['title'], 0, 50) . ' (Branch)';
         $newConvId    = $convModel->insert(['user_id' => $userId, 'title' => $branchTitle], true);
 
-        // Bulk-insert copied messages
+        // Bulk-insert copied messages (preserving reasoning, telemetry, and winner flag)
         foreach ($messagesToCopy as $msg) {
             $msgModel->insert([
-                'conversation_id' => $newConvId,
-                'role'            => $msg['role'],
-                'model_name'      => $msg['model_name'] ?? null,
-                'content'         => $msg['content'],
-                'reasoning'       => $msg['reasoning'] ?? null,
-                'reasoning_ms'    => $msg['reasoning_ms'] ?? null,
+                'conversation_id'   => $newConvId,
+                'role'              => $msg['role'],
+                'model_name'        => $msg['model_name'] ?? null,
+                'slot'              => $msg['slot'] ?? null,
+                'provider'          => $msg['provider'] ?? null,
+                'content'           => $msg['content'],
+                'reasoning'         => $msg['reasoning'] ?? null,
+                'reasoning_ms'      => $msg['reasoning_ms'] ?? null,
+                'prompt_tokens'     => $msg['prompt_tokens'] ?? null,
+                'completion_tokens' => $msg['completion_tokens'] ?? null,
+                'latency_ms'        => $msg['latency_ms'] ?? null,
+                'cost_usd'          => $msg['cost_usd'] ?? null,
+                'is_winner'         => $msg['is_winner'] ?? 0,
             ]);
         }
 
@@ -181,6 +188,40 @@ class ConversationsController extends BaseController
             'title'           => $branchTitle,
             'message_count'   => count($messagesToCopy),
         ], 201);
+    }
+
+    /**
+     * POST /api/v1/conversations/{id}/truncate
+     * Body: { "from_message_id": int }
+     * Deletes all messages from the given message_id onward (used by Edit & Re-send).
+     */
+    public function truncate(int $id): ResponseInterface
+    {
+        $userId    = auth()->id();
+        $convModel = new ConversationModel();
+        $conv      = $convModel->findForUser($id, $userId);
+
+        if (!$conv) {
+            return $this->failNotFound('Conversation not found.');
+        }
+
+        $body          = $this->request->getJSON(true) ?? [];
+        $fromMessageId = (int) ($body['from_message_id'] ?? 0);
+        if ($fromMessageId <= 0) {
+            return $this->fail('from_message_id is required.', 422);
+        }
+
+        $msgModel = new MessageModel();
+        $target   = $msgModel->find($fromMessageId);
+        if (!$target || (int) $target['conversation_id'] !== $id) {
+            return $this->failNotFound('Message not found in this conversation.');
+        }
+
+        $msgModel->where('conversation_id', $id)
+                 ->where('id >=', $fromMessageId)
+                 ->delete();
+
+        return $this->respond(['message' => 'Conversation truncated.', 'from_message_id' => $fromMessageId]);
     }
 
     /**

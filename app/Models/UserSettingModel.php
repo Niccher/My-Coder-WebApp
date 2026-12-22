@@ -21,6 +21,8 @@ class UserSettingModel extends Model
         'max_tokens',
         'reasoning_effort',
         'is_enabled',
+        'input_cost_per_1m',
+        'output_cost_per_1m',
     ];
 
     /**
@@ -54,6 +56,8 @@ class UserSettingModel extends Model
             $row['reasoning_effort'] = !empty($row['reasoning_effort']) ? (string) $row['reasoning_effort'] : null;
             $row['base_url']         = !empty($row['base_url']) ? (string) $row['base_url'] : null;
             $row['is_enabled']       = array_key_exists('is_enabled', $row) ? ((int) $row['is_enabled'] === 1) : true;
+            $row['input_cost_per_1m']  = isset($row['input_cost_per_1m']) && $row['input_cost_per_1m'] !== '' ? (float) $row['input_cost_per_1m'] : null;
+            $row['output_cost_per_1m'] = isset($row['output_cost_per_1m']) && $row['output_cost_per_1m'] !== '' ? (float) $row['output_cost_per_1m'] : null;
             $settings[$row['model_slot']] = $row;
         }
         return $settings;
@@ -107,6 +111,17 @@ class UserSettingModel extends Model
         // Sanitize is_enabled
         if (array_key_exists('is_enabled', $data)) {
             $data['is_enabled'] = $data['is_enabled'] ? 1 : 0;
+        }
+
+        // Sanitize optional custom pricing overrides (USD per 1M tokens)
+        foreach (['input_cost_per_1m', 'output_cost_per_1m'] as $rateField) {
+            if (array_key_exists($rateField, $data)) {
+                if ($data[$rateField] === null || $data[$rateField] === '') {
+                    $data[$rateField] = null;
+                } else {
+                    $data[$rateField] = round(max(0.0, min(10000.0, (float) $data[$rateField])), 4);
+                }
+            }
         }
 
         $existing = $this->where('user_id', $userId)->where('model_slot', $slot)->first();

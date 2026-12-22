@@ -116,6 +116,11 @@ class Filters extends BaseFilters
      * @var array<string, array<string, list<string>>>
      */
     public array $filters = [
-        'auth-rates' => ['before' => ['api/v1/chat']]
+        'auth-rates' => ['before' => [
+            'api/v1/chat',
+            'api/v1/chat/stream',
+            'api/v1/chat/regenerate-slot',
+            'api/v1/context/fetch',
+        ]],
     ];
 }
