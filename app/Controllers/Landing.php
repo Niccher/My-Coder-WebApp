@@ -51,7 +51,7 @@ class Landing extends BaseController
     {
         return view('landing/docker_setup', $this->viewData('docker-setup',
             'Docker Setup — Deploy myCoder with Docker Compose',
-            'Deploy myCoder on your own infrastructure with Docker. Includes MySQL 8.4, phpMyAdmin, auto-migrations, and encrypted API key storage.'
+            'Deploy myCoder on your own infrastructure with Docker. Includes MySQL 8.4, Dozzle live log viewer, auto-migrations, and encrypted API key storage.'
         ));
     }
 

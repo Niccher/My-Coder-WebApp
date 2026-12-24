@@ -1,21 +1,20 @@
 <?php
 
 /**
- * ChatController — Handles real multi-model AI requests and master model evaluation.
- *
- * Slot assignments:
- *   Slots 1–6: Regular AI models (Gemini, DeepSeek, Grok, OpenAI, Kimi, MiniMax, Groq, OpenRouter)
- *   Slot 7:    Master Model — evaluates the active model responses and synthesizes ranking
- *
- * Each model is identified by a 'provider' to determine which API to call.
- * Supported providers: gemini | deepseek | grok | openai | kimi | minimax | groq | openrouter
+ * ChatController — Thin HTTP & SSE controller delegating multi-model AI execution
+ * to App\Libraries\AI\MultiModelOrchestrator and companion AI services.
  */
 
 namespace App\Controllers\Api;
 
 use App\Controllers\BaseController;
+use App\Libraries\AI\MultiModelOrchestrator;
+use App\Libraries\AI\ResponseParser;
+use App\Libraries\AI\WebSearchService;
+use App\Libraries\ProviderRegistry;
 use App\Models\ConversationModel;
 use App\Models\MessageModel;
+use App\Models\PersonaModel;
 use App\Models\UserSettingModel;
 use CodeIgniter\API\ResponseTrait;
 use CodeIgniter\HTTP\ResponseInterface;
@@ -25,487 +24,554 @@ class ChatController extends BaseController
     use ResponseTrait;
 
     /**
-     * POST /api/v1/chat
-     *
-     * Body (JSON):
-     *   prompt          string  — The user's message
-     *   conversation_id int?    — If null, creates a new conversation
-     *   file_context    string? — Text extracted from uploaded files
+     * POST /api/v1/chat — Blocking JSON multi-model chat endpoint (backward-compatible).
      */
     public function send(): ResponseInterface
     {
-        $body           = $this->request->getJSON(true);
-        $prompt         = trim($body['prompt'] ?? '');
-        $fileContext    = trim($body['file_context'] ?? '');
-        $conversationId = (int) ($body['conversation_id'] ?? 0);
-        $personaId      = (int) ($body['persona_id'] ?? 0);
-
-        if ($prompt === '') {
-            return $this->fail('Prompt cannot be empty.', 422);
+        $prep = $this->prepareChatContext();
+        if (isset($prep['error'])) {
+            return $this->fail($prep['error'], $prep['status']);
         }
 
-        $userId = auth()->id();
+        $responses = MultiModelOrchestrator::runParallel(
+            $prep['active_models'],
+            $prep['history'],
+            $prep['system_instructions'],
+            $prep['attachments'],
+            $prep['web_search']
+        );
 
-        // ── Conversation management ───────────────────────────────────────────
+        $msgModel     = new MessageModel();
+        $modelResults = [];
+
+        foreach ($responses as $slot => $resp) {
+            $modelName = $prep['settings'][$slot]['model_name'] ?? "Model {$slot}";
+            $msgId     = null;
+            if (empty($resp['error'])) {
+                $msgId = $msgModel->saveAiMessage(
+                    $prep['conversation_id'],
+                    $modelName,
+                    $resp['content'],
+                    $resp['reasoning'],
+                    $resp['reasoning_ms'],
+                    [
+                        'slot'              => $slot,
+                        'provider'          => $prep['settings'][$slot]['provider'],
+                        'prompt_tokens'     => $resp['prompt_tokens'],
+                        'completion_tokens' => $resp['completion_tokens'],
+                        'latency_ms'        => $resp['latency_ms'],
+                        'cost_usd'          => $resp['cost_usd'],
+                    ]
+                );
+            }
+
+            $modelResults[] = [
+                'id'                => $msgId,
+                'slot'              => $slot,
+                'model_name'        => $modelName,
+                'provider'          => $prep['settings'][$slot]['provider'],
+                'content'           => $resp['content'],
+                'reasoning'         => $resp['reasoning'],
+                'reasoning_ms'      => $resp['reasoning_ms'],
+                'prompt_tokens'     => $resp['prompt_tokens'],
+                'completion_tokens' => $resp['completion_tokens'],
+                'latency_ms'        => $resp['latency_ms'],
+                'cost_usd'          => $resp['cost_usd'],
+                'error'             => $resp['error'],
+            ];
+        }
+
+        $masterEval        = null;
+        $masterReasoning   = null;
+        $masterReasoningMs = null;
+        $masterMsgId       = null;
+        $masterSlot        = $prep['settings'][7] ?? null;
+
+        if ($masterSlot && $prep['master_enabled'] && ProviderRegistry::isSlotConfigured($masterSlot) && count($modelResults) > 1) {
+            $evalPrompt = MultiModelOrchestrator::buildMasterPrompt($prep['prompt'], $modelResults);
+            $masterRes  = MultiModelOrchestrator::runParallel([7 => $masterSlot], [['role' => 'user', 'model_name' => null, 'content' => $evalPrompt]], '');
+            $mResp      = $masterRes[7] ?? null;
+            if ($mResp && empty($mResp['error'])) {
+                $masterEval        = $mResp['content'];
+                $masterReasoning   = $mResp['reasoning'];
+                $masterReasoningMs = $mResp['reasoning_ms'];
+                $masterName        = $masterSlot['model_name'] ?? 'Master';
+                $masterMsgId       = $msgModel->saveAiMessage(
+                    $prep['conversation_id'],
+                    $masterName . ' [Master]',
+                    $masterEval,
+                    $masterReasoning,
+                    $masterReasoningMs,
+                    [
+                        'slot'              => 7,
+                        'provider'          => $masterSlot['provider'],
+                        'prompt_tokens'     => $mResp['prompt_tokens'],
+                        'completion_tokens' => $mResp['completion_tokens'],
+                        'latency_ms'        => $mResp['latency_ms'],
+                        'cost_usd'          => $mResp['cost_usd'],
+                    ]
+                );
+            }
+        }
+
+        (new ConversationModel())->builder()
+            ->set('updated_at', date('Y-m-d H:i:s'))
+            ->where('id', $prep['conversation_id'])
+            ->update();
+
+        return $this->respond([
+            'conversation_id'     => $prep['conversation_id'],
+            'uuid'                => $prep['uuid'],
+            'persona_id'          => $prep['persona_id'],
+            'user_message_id'     => $prep['user_message_id'],
+            'models'              => $modelResults,
+            'master_message_id'   => $masterMsgId,
+            'master_eval'         => $masterEval,
+            'master_reasoning'    => $masterReasoning,
+            'master_reasoning_ms' => $masterReasoningMs,
+            'master_model_name'   => $prep['settings'][7]['model_name'] ?? 'Master Evaluation',
+        ]);
+    }
+
+    /**
+     * POST /api/v1/chat/stream — Real-Time Server-Sent Events (SSE) streaming endpoint.
+     */
+    public function stream(): void
+    {
+        $prep = $this->prepareChatContext();
+        if (isset($prep['error'])) {
+            http_response_code($prep['status']);
+            header('Content-Type: application/json');
+            echo json_encode(['messages' => ['error' => $prep['error']]]);
+            exit;
+        }
+
+        // Release PHP session lock immediately so parallel requests aren't blocked during streaming
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_write_close();
+        }
+
+        if (function_exists('apache_setenv')) {
+            @apache_setenv('no-gzip', '1');
+        }
+        @set_time_limit(0);
+        @ini_set('zlib.output_compression', '0');
+        @ini_set('implicit_flush', '1');
+        while (ob_get_level() > 0) {
+            @ob_end_flush();
+        }
+
+        header('Content-Type: text/event-stream; charset=utf-8');
+        header('Cache-Control: no-cache, no-transform');
+        header('Connection: keep-alive');
+        header('X-Accel-Buffering: no');
+        header('X-Content-Type-Options: nosniff');
+        header('X-Frame-Options: SAMEORIGIN');
+        header('Referrer-Policy: strict-origin-when-cross-origin');
+
+        $emit = static function (string $event, array $payload): void {
+            echo "event: {$event}\n";
+            echo 'data: ' . json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE) . "\n\n";
+            @flush();
+        };
+
+        $slotDescriptors = [];
+        foreach ($prep['active_models'] as $slot => $m) {
+            $slotDescriptors[] = [
+                'slot'       => $slot,
+                'model_name' => $m['model_name'] ?? "Model {$slot}",
+                'provider'   => $m['provider'],
+            ];
+        }
+
+        $emit('meta', [
+            'conversation_id'   => $prep['conversation_id'],
+            'uuid'              => $prep['uuid'],
+            'persona_id'        => $prep['persona_id'],
+            'user_message_id'   => $prep['user_message_id'],
+            'slots'             => $slotDescriptors,
+            'master_model_name' => $prep['settings'][7]['model_name'] ?? 'Master Evaluation',
+            'web_search_used'   => $prep['web_search'],
+        ]);
+
+        // Stream all worker slots concurrently
+        $responses = MultiModelOrchestrator::streamParallel(
+            $prep['active_models'],
+            $prep['history'],
+            $prep['system_instructions'],
+            $emit,
+            $prep['attachments'],
+            $prep['web_search']
+        );
+
+        // Persist worker responses and emit saved message IDs
+        $msgModel     = new MessageModel();
+        $modelResults = [];
+
+        foreach ($responses as $slot => $resp) {
+            $modelName = $prep['settings'][$slot]['model_name'] ?? "Model {$slot}";
+            $msgId     = null;
+            if (empty($resp['error'])) {
+                $msgId = $msgModel->saveAiMessage(
+                    $prep['conversation_id'],
+                    $modelName,
+                    $resp['content'],
+                    $resp['reasoning'],
+                    $resp['reasoning_ms'],
+                    [
+                        'slot'              => $slot,
+                        'provider'          => $prep['settings'][$slot]['provider'],
+                        'prompt_tokens'     => $resp['prompt_tokens'],
+                        'completion_tokens' => $resp['completion_tokens'],
+                        'latency_ms'        => $resp['latency_ms'],
+                        'cost_usd'          => $resp['cost_usd'],
+                    ]
+                );
+                $emit('slot_saved', ['slot' => $slot, 'message_id' => $msgId]);
+            }
+
+            $modelResults[] = [
+                'id'         => $msgId,
+                'slot'       => $slot,
+                'model_name' => $modelName,
+                'provider'   => $prep['settings'][$slot]['provider'],
+                'content'    => $resp['content'],
+                'error'      => $resp['error'],
+            ];
+        }
+
+        // Stream Master synthesis automatically once workers complete
+        $masterSlot = $prep['settings'][7] ?? null;
+        $validCount = count(array_filter($modelResults, static fn($r) => empty($r['error']) && !empty($r['content'])));
+
+        if (!connection_aborted() && $masterSlot && $prep['master_enabled'] && ProviderRegistry::isSlotConfigured($masterSlot) && $validCount >= 2) {
+            $masterName = $masterSlot['model_name'] ?? 'Master';
+            $emit('master_start', ['model_name' => $masterName, 'provider' => $masterSlot['provider']]);
+
+            $evalPrompt = MultiModelOrchestrator::buildMasterPrompt($prep['prompt'], $modelResults);
+            $mResp      = MultiModelOrchestrator::streamSingle(
+                7,
+                $masterSlot,
+                [['role' => 'user', 'model_name' => null, 'content' => $evalPrompt]],
+                '',
+                $emit
+            );
+
+            if (empty($mResp['error'])) {
+                $masterMsgId = $msgModel->saveAiMessage(
+                    $prep['conversation_id'],
+                    $masterName . ' [Master]',
+                    $mResp['content'],
+                    $mResp['reasoning'],
+                    $mResp['reasoning_ms'],
+                    [
+                        'slot'              => 7,
+                        'provider'          => $masterSlot['provider'],
+                        'prompt_tokens'     => $mResp['prompt_tokens'],
+                        'completion_tokens' => $mResp['completion_tokens'],
+                        'latency_ms'        => $mResp['latency_ms'],
+                        'cost_usd'          => $mResp['cost_usd'],
+                    ]
+                );
+                $emit('master_saved', ['message_id' => $masterMsgId]);
+            }
+        }
+
+        (new ConversationModel())->builder()
+            ->set('updated_at', date('Y-m-d H:i:s'))
+            ->where('id', $prep['conversation_id'])
+            ->update();
+
+        $emit('done', ['conversation_id' => $prep['conversation_id']]);
+        exit;
+    }
+
+    /**
+     * POST /api/v1/chat/regenerate-slot — Re-run a single worker slot without re-running all 6.
+     */
+    public function regenerateSlot(): ResponseInterface
+    {
+        $body             = $this->request->getJSON(true) ?? [];
+        $conversationId   = (int) ($body['conversation_id'] ?? 0);
+        $slot             = (int) ($body['slot'] ?? 0);
+        $replaceMessageId = (int) ($body['replace_message_id'] ?? 0);
+        $userId           = auth()->id();
+
+        if ($conversationId <= 0 || $slot < 1 || $slot > 6) {
+            return $this->fail('Valid conversation_id and slot (1-6) are required.', 422);
+        }
+
+        $conv = (new ConversationModel())->findForUser($conversationId, $userId);
+        if (!$conv) {
+            return $this->failNotFound('Conversation not found.');
+        }
+
+        $settings = (new UserSettingModel())->getForUser($userId);
+        $model    = $settings[$slot] ?? null;
+        if (!$model || !ProviderRegistry::isSlotConfigured($model)) {
+            return $this->fail('Requested slot is not configured.', 428);
+        }
+
+        $systemInstructions = '';
+        if (!empty($conv['persona_id'])) {
+            $persona = (new PersonaModel())->where('id', $conv['persona_id'])->where('user_id', $userId)->first();
+            if ($persona) {
+                $systemInstructions = trim((string) $persona['instructions']);
+            }
+        }
+
+        $msgModel = new MessageModel();
+        $history  = $msgModel->getForConversation($conversationId);
+
+        // If replacing an existing AI message, build history strictly prior to that turn's AI replies
+        $existingTarget = null;
+        if ($replaceMessageId > 0) {
+            $candidate = $msgModel->find($replaceMessageId);
+            if ($candidate && (int) $candidate['conversation_id'] === $conversationId && $candidate['role'] === 'ai') {
+                $existingTarget = $candidate;
+                $history = array_values(array_filter($history, static fn($m) => (int) $m['id'] < $replaceMessageId));
+            }
+        }
+
+        $res       = MultiModelOrchestrator::runParallel([$slot => $model], $history, $systemInstructions);
+        $resp      = $res[$slot] ?? ['content' => '', 'reasoning' => null, 'reasoning_ms' => null, 'prompt_tokens' => null, 'completion_tokens' => null, 'latency_ms' => 0, 'cost_usd' => null, 'error' => 'Failed to execute slot.'];
+        $modelName = $model['model_name'] ?? "Model {$slot}";
+
+        if ($existingTarget !== null) {
+            $msgModel->update($replaceMessageId, [
+                'model_name'        => $modelName,
+                'slot'              => $slot,
+                'provider'          => $model['provider'],
+                'content'           => $resp['content'],
+                'reasoning'         => $resp['reasoning'],
+                'reasoning_ms'      => $resp['reasoning_ms'],
+                'prompt_tokens'     => $resp['prompt_tokens'],
+                'completion_tokens' => $resp['completion_tokens'],
+                'latency_ms'        => $resp['latency_ms'],
+                'cost_usd'          => $resp['cost_usd'],
+            ]);
+            $msgId = $replaceMessageId;
+        } else {
+            $msgId = $msgModel->saveAiMessage($conversationId, $modelName, $resp['content'], $resp['reasoning'], $resp['reasoning_ms'], [
+                'slot'              => $slot,
+                'provider'          => $model['provider'],
+                'prompt_tokens'     => $resp['prompt_tokens'],
+                'completion_tokens' => $resp['completion_tokens'],
+                'latency_ms'        => $resp['latency_ms'],
+                'cost_usd'          => $resp['cost_usd'],
+            ]);
+        }
+
+        return $this->respond([
+            'id'                => $msgId,
+            'slot'              => $slot,
+            'model_name'        => $modelName,
+            'provider'          => $model['provider'],
+            'content'           => $resp['content'],
+            'reasoning'         => $resp['reasoning'],
+            'reasoning_ms'      => $resp['reasoning_ms'],
+            'prompt_tokens'     => $resp['prompt_tokens'],
+            'completion_tokens' => $resp['completion_tokens'],
+            'latency_ms'        => $resp['latency_ms'],
+            'cost_usd'          => $resp['cost_usd'],
+            'error'             => $resp['error'],
+        ]);
+    }
+
+    /**
+     * POST /api/v1/messages/{id}/winner — Promote an AI reply or Master synthesis as shared next-turn context.
+     */
+    public function markWinner(int $messageId): ResponseInterface
+    {
+        $userId   = auth()->id();
+        $msgModel = new MessageModel();
+        $msg      = $msgModel->find($messageId);
+        if (!$msg || $msg['role'] !== 'ai') {
+            return $this->failNotFound('AI message not found.');
+        }
+
+        $conv = (new ConversationModel())->findForUser((int) $msg['conversation_id'], $userId);
+        if (!$conv) {
+            return $this->failNotFound('Conversation not found.');
+        }
+
+        $msgModel->markWinner((int) $msg['conversation_id'], $messageId);
+
+        return $this->respond([
+            'message_id' => $messageId,
+            'is_winner'  => true,
+            'message'    => 'Promoted as shared context for subsequent turns.',
+        ]);
+    }
+
+    /**
+     * Backward-compatible static/instance wrapper for ResponseParser (used by unit tests).
+     */
+    public function parseApiResponse(string $provider, ?string $raw, int $httpCode, int $elapsedMs = 0, string $curlErr = ''): array
+    {
+        return ResponseParser::parseNonStreaming($provider, $raw, $httpCode, $elapsedMs, $curlErr);
+    }
+
+    public static function extractInlineReasoning(string $text): array
+    {
+        return ResponseParser::extractInlineReasoning($text);
+    }
+
+    /**
+     * Shared request validation, conversation persistence, web search grounding, and slot selection.
+     *
+     * @return array<string, mixed>
+     */
+    private function prepareChatContext(): array
+    {
+        $body           = $this->request->getJSON(true) ?? [];
+        $prompt         = trim((string) ($body['prompt'] ?? ''));
+        $fileContext    = trim((string) ($body['file_context'] ?? ''));
+        $conversationId = (int) ($body['conversation_id'] ?? 0);
+        $personaId      = (int) ($body['persona_id'] ?? 0);
+        $webSearch      = !empty($body['web_search']);
+        $requestedSlots = isset($body['active_slots']) && is_array($body['active_slots'])
+            ? array_map('intval', $body['active_slots'])
+            : null;
+        $masterOverride = array_key_exists('master_enabled', $body)
+            ? (bool) $body['master_enabled']
+            : null;
+
+        // Validate multimodal attachments (images + PDFs)
+        $attachments = [];
+        if (!empty($body['attachments']) && is_array($body['attachments'])) {
+            $allowedMimes = ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'application/pdf'];
+            foreach (array_slice($body['attachments'], 0, 5) as $att) {
+                if (!is_array($att)) {
+                    continue;
+                }
+                $mime = strtolower(trim((string) ($att['mime_type'] ?? '')));
+                $b64  = trim((string) ($att['data_base64'] ?? ''));
+                if (in_array($mime, $allowedMimes, true) && $b64 !== '' && strlen($b64) <= 14_000_000) {
+                    $attachments[] = [
+                        'name'        => mb_substr(trim((string) ($att['name'] ?? 'attachment')), 0, 120),
+                        'mime_type'   => $mime,
+                        'data_base64' => $b64,
+                    ];
+                }
+            }
+        }
+
+        if ($prompt === '' && empty($attachments)) {
+            return ['error' => 'Prompt cannot be empty.', 'status' => 422];
+        }
+
+        $userId    = auth()->id();
         $convModel = new ConversationModel();
-        $uuid = '';
+        $uuid      = '';
+
+        // Validate persona ownership upfront to prevent IDOR before persisting to conversations
+        $systemInstructions = '';
+        if ($personaId > 0) {
+            $persona = (new PersonaModel())->where('id', $personaId)->where('user_id', $userId)->first();
+            if (!$persona) {
+                return ['error' => 'Invalid or unauthorized persona.', 'status' => 403];
+            }
+            $systemInstructions = trim((string) $persona['instructions']);
+        }
+
         if ($conversationId === 0) {
-            $title = substr($prompt, 0, 40) . (strlen($prompt) > 40 ? '...' : '');
-            $conversationId = $convModel->insert([
-                'user_id'    => $userId, 
+            $title          = mb_substr($prompt ?: 'Image / File Query', 0, 45) . (mb_strlen($prompt) > 45 ? '...' : '');
+            $conversationId = (int) $convModel->insert([
+                'user_id'    => $userId,
                 'title'      => $title,
-                'persona_id' => $personaId > 0 ? $personaId : null
+                'persona_id' => $personaId > 0 ? $personaId : null,
             ], true);
             $newConv = $convModel->find($conversationId);
-            if ($newConv) {
-                $uuid = $newConv['uuid'] ?? '';
-            }
+            $uuid    = $newConv['uuid'] ?? '';
         } else {
-            // Validate ownership
             $conv = $convModel->findForUser($conversationId, $userId);
             if (!$conv) {
-                return $this->failNotFound('Conversation not found.');
+                return ['error' => 'Conversation not found.', 'status' => 404];
             }
             $uuid = $conv['uuid'] ?? '';
-            // If personaId was NOT provided in request, use the one from DB
             if ($personaId <= 0 && !empty($conv['persona_id'])) {
                 $personaId = (int) $conv['persona_id'];
-            }
-            
-            // If personaId was provided and differs from DB, update it
-            if ($personaId > 0 && (int) ($conv['persona_id'] ?? 0) !== $personaId) {
+                $persona   = (new PersonaModel())->where('id', $personaId)->where('user_id', $userId)->first();
+                if ($persona) {
+                    $systemInstructions = trim((string) $persona['instructions']);
+                }
+            } elseif ($personaId > 0 && (int) ($conv['persona_id'] ?? 0) !== $personaId) {
                 $convModel->update($conversationId, ['persona_id' => $personaId]);
             }
         }
 
-        // ── Save the user message ─────────────────────────────────────────────
-        $msgModel = new MessageModel();
-        $userMsgId = $msgModel->saveUserMessage($conversationId, $prompt);
-
-        // ── Load model settings ───────────────────────────────────────────────
-        $settingModel = new UserSettingModel();
-        $settings     = $settingModel->getForUser($userId); // keyed by slot 1–7
-        
-        // Collect standard active models (slots 1–6)
+        // Load settings & active worker slots
+        $settings     = (new UserSettingModel())->getForUser($userId);
         $activeModels = [];
         foreach ($settings as $slot => $model) {
-            if ($slot < 7 && !empty($model['api_key']) && !empty($model['provider'])) {
-                $activeModels[$slot] = $model;
+            $slotInt = (int) $slot;
+            if ($slotInt >= 7 || !ProviderRegistry::isSlotConfigured($model)) {
+                continue;
             }
+            if ($requestedSlots !== null) {
+                if (!in_array($slotInt, $requestedSlots, true)) {
+                    continue;
+                }
+            } elseif (!($model['is_enabled'] ?? true)) {
+                continue;
+            }
+            $activeModels[$slotInt] = $model;
         }
 
         if (empty($activeModels)) {
-            return $this->fail('No AI models configured. Please add API keys in Settings.', 428);
+            return ['error' => 'No active AI models selected. Enable at least one model in the composer or configure models in Settings.', 'status' => 428];
         }
 
-        // ── Persona / System Instructions ────────────────────────────────────
-        $systemInstructions = '';
-        if ($personaId > 0) {
-            $personaModel = new \App\Models\PersonaModel();
-            $persona = $personaModel->where('id', $personaId)->where('user_id', $userId)->first();
-            if ($persona) {
-                $systemInstructions = $persona['instructions'];
+        // Save user message
+        $msgModel  = new MessageModel();
+        $userMsgId = $msgModel->saveUserMessage($conversationId, $prompt ?: '[Attached media]');
+
+        // Optional Tavily / Brave web search grounding (decrypted server-side from encrypted slot 8)
+        $searchContext = '';
+        $searchSlot    = $settings[8] ?? null;
+        if ($webSearch && $searchSlot && !empty($searchSlot['provider']) && !empty($searchSlot['api_key']) && $prompt !== '') {
+            $searchRes = WebSearchService::search((string) $searchSlot['provider'], (string) $searchSlot['api_key'], $prompt);
+            if ($searchRes['ok'] && $searchRes['context'] !== '') {
+                $searchContext = $searchRes['context'];
             }
         }
-        
-        // Ensure clean output without internal reasoning leakage
-        $systemInstructions = trim($systemInstructions) . "\n\nCRITICAL: Output ONLY the final response content. Do not include <thought> blocks, internal reasoning, musings, or step-by-step monologues in your output unless explicitly asked to think aloud.";
 
-        // ── Build full prompt (with file context if any) ──────────────────────
-        // Note: system instructions are passed natively to each provider's system field.
+        // Assemble transient prompt context (not persisted to DB)
         $fullPrompt = $prompt;
+        $contextBlocks = [];
         if ($fileContext !== '') {
-            $fullPrompt = "Context from attached files:\n---\n{$fileContext}\n---\n\nUser question: {$prompt}";
+            $contextBlocks[] = "Context from attached files / URLs:\n---\n{$fileContext}\n---";
+        }
+        if ($searchContext !== '') {
+            $contextBlocks[] = "Live Web Search Context:\n---\n{$searchContext}\n---";
+        }
+        if (!empty($contextBlocks)) {
+            $fullPrompt = implode("\n\n", $contextBlocks) . "\n\nUser question: {$prompt}";
         }
 
-        // ── Load conversation history (includes the just-saved user message) ──
         $history = $msgModel->getForConversation($conversationId);
-
-        // Inject file context into the last message for this API call only.
-        // File context is intentionally NOT persisted to the DB.
-        if ($fileContext !== '' && !empty($history)) {
+        if (!empty($contextBlocks) && !empty($history)) {
             $lastKey = array_key_last($history);
             $history[$lastKey]['content'] = $fullPrompt;
         }
 
-        // ── Call active models in parallel (curl_multi) ───────────────────────
-        $responses      = $this->queryModelsParallel($activeModels, $history, $systemInstructions);
-        $modelResults   = [];
+        $masterSlot    = $settings[7] ?? null;
+        $masterEnabled = $masterOverride !== null ? $masterOverride : (bool) ($masterSlot['is_enabled'] ?? true);
 
-        foreach ($responses as $slot => $response) {
-            $modelName = $settings[$slot]['model_name'] ?? "Model {$slot}";
-            $msgModel->saveAiMessage($conversationId, $modelName, $response['content']);
-            $modelResults[] = [
-                'slot'       => $slot,
-                'model_name' => $modelName,
-                'provider'   => $settings[$slot]['provider'],
-                'content'    => $response['content'],
-                'error'      => $response['error'] ?? null,
-            ];
-        }
-
-        // ── Master Model Evaluation (slot 7) ──────────────────────────────────
-        $masterEval = null;
-        if (!empty($settings[7]['api_key']) && !empty($settings[7]['provider']) && count($modelResults) > 1) {
-            $masterEval = $this->queryMasterModel($settings[7], $prompt, $modelResults);
-            if ($masterEval !== null) {
-                $masterName = $settings[7]['model_name'] ?? 'Master';
-                $msgModel->saveAiMessage($conversationId, $masterName . ' [Master]', $masterEval);
-            }
-        }
-
-        // ── Update conversation timestamp ─────────────────────────────────────
-        $convModel->builder()->set('updated_at', date('Y-m-d H:i:s'))->where('id', $conversationId)->update();
-
-        return $this->respond([
-            'conversation_id'   => $conversationId,
-            'uuid'              => $uuid,
-            'persona_id'        => $personaId,
-            'user_message_id'   => $userMsgId,
-            'models'            => $modelResults,
-            'master_eval'       => $masterEval,
-            'master_model_name' => $settings[7]['model_name'] ?? 'Master Evaluation',
-        ]);
-    }
-
-    // ──────────────────────────────────────────────────────────────────────────
-    // PARALLEL MULTI-MODEL QUERYING
-    // ──────────────────────────────────────────────────────────────────────────
-
-    private function queryModelsParallel(array $models, array $history, string $systemInstructions): array
-    {
-        $curlHandles = [];
-        $multiCurl   = curl_multi_init();
-        $results     = [];
-
-        foreach ($models as $slot => $model) {
-            // Apply this slot's history limit (null = unlimited)
-            $limit       = (int) ($model['history_limit'] ?? 0);
-            $slotHistory = ($limit > 0 && count($history) > $limit)
-                ? array_slice($history, -$limit)
-                : $history;
-
-            $ch = $this->buildCurlHandle($model, $slotHistory, $systemInstructions);
-            if ($ch) {
-                $curlHandles[$slot] = $ch;
-                curl_multi_add_handle($multiCurl, $ch);
-            }
-        }
-
-        // Execute all in parallel
-        $running = null;
-        do {
-            curl_multi_exec($multiCurl, $running);
-            curl_multi_select($multiCurl);
-        } while ($running > 0);
-
-        // Collect results
-        foreach ($curlHandles as $slot => $ch) {
-            $rawResponse = curl_multi_getcontent($ch);
-            $httpCode    = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-            curl_multi_remove_handle($multiCurl, $ch);
-            curl_close($ch);
-
-            $results[$slot] = $this->parseApiResponse($models[$slot]['provider'], $rawResponse, $httpCode);
-        }
-
-        curl_multi_close($multiCurl);
-
-        return $results;
-    }
-
-    private function buildCurlHandle(array $model, array $history, string $systemInstructions = ''): ?\CurlHandle
-    {
-        $provider = $model['provider'];
-        $apiKey   = $model['api_key'];
-        $name     = $model['model_name'] ?? '';
-
-        switch ($provider) {
-            case 'gemini':
-                $modelId  = $this->resolveGeminiModelId($name);
-                $url      = "https://generativelanguage.googleapis.com/v1beta/models/{$modelId}:generateContent?key={$apiKey}";
-                $body     = ['contents' => $this->buildGeminiContents($history, $name)];
-                if ($systemInstructions !== '') {
-                    $body['system_instruction'] = ['parts' => [['text' => $systemInstructions]]];
-                }
-                return $this->createCurlPost($url, json_encode($body), ['Content-Type: application/json']);
-
-            case 'deepseek':
-                $url     = 'https://api.deepseek.com/v1/chat/completions';
-                $payload = json_encode(['model' => $this->resolveDeepSeekModelId($name), 'messages' => $this->buildOpenAiMessages($history, $name, $systemInstructions)]);
-                return $this->createCurlPost($url, $payload, ['Content-Type: application/json', "Authorization: Bearer {$apiKey}"]);
-
-            case 'grok':
-                $url     = 'https://api.x.ai/v1/chat/completions';
-                $payload = json_encode(['model' => $this->resolveGrokModelId($name), 'messages' => $this->buildOpenAiMessages($history, $name, $systemInstructions)]);
-                return $this->createCurlPost($url, $payload, ['Content-Type: application/json', "Authorization: Bearer {$apiKey}"]);
-
-            case 'openai':
-                $url     = 'https://api.openai.com/v1/chat/completions';
-                $payload = json_encode(['model' => $this->resolveOpenAIModelId($name), 'messages' => $this->buildOpenAiMessages($history, $name, $systemInstructions)]);
-                return $this->createCurlPost($url, $payload, ['Content-Type: application/json', "Authorization: Bearer {$apiKey}"]);
-
-            case 'kimi':
-                $url     = 'https://api.moonshot.cn/v1/chat/completions';
-                $payload = json_encode(['model' => $this->resolveKimiModelId($name), 'messages' => $this->buildOpenAiMessages($history, $name, $systemInstructions)]);
-                return $this->createCurlPost($url, $payload, ['Content-Type: application/json', "Authorization: Bearer {$apiKey}"]);
-
-            case 'minimax':
-                $url     = 'https://api.minimax.io/v1/chat/completions';
-                $payload = json_encode(['model' => $this->resolveMiniMaxModelId($name), 'messages' => $this->buildOpenAiMessages($history, $name, $systemInstructions)]);
-                return $this->createCurlPost($url, $payload, ['Content-Type: application/json', "Authorization: Bearer {$apiKey}"]);
-
-            case 'groq':
-                $url     = 'https://api.groq.com/openai/v1/chat/completions';
-                $payload = json_encode(['model' => $this->resolveGroqModelId($name), 'messages' => $this->buildOpenAiMessages($history, $name, $systemInstructions)]);
-                return $this->createCurlPost($url, $payload, ['Content-Type: application/json', "Authorization: Bearer {$apiKey}"]);
-
-            case 'openrouter':
-                $url     = 'https://openrouter.ai/api/v1/chat/completions';
-                $payload = json_encode(['model' => $this->resolveOpenRouterModelId($name), 'messages' => $this->buildOpenAiMessages($history, $name, $systemInstructions)]);
-                return $this->createCurlPost($url, $payload, [
-                    'Content-Type: application/json',
-                    "Authorization: Bearer {$apiKey}",
-                    "HTTP-Referer: " . base_url(),
-                    "X-Title: My Coder Chat"
-                ]);
-
-            default:
-                return null;
-        }
-    }
-
-    private function createCurlPost(string $url, string $payload, array $headers): \CurlHandle
-    {
-        $ch = curl_init($url);
-        curl_setopt_array($ch, [
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_POST           => true,
-            CURLOPT_POSTFIELDS     => $payload,
-            CURLOPT_HTTPHEADER     => $headers,
-            CURLOPT_TIMEOUT        => 300,
-        ]);
-        return $ch;
-    }
-
-    private function parseApiResponse(string $provider, ?string $raw, int $httpCode): array
-    {
-        if (!$raw || $httpCode >= 400) {
-            $decoded = json_decode($raw ?? '', true);
-            $errMsg  = $decoded['error']['message'] ?? "HTTP {$httpCode} error.";
-            return ['content' => '', 'error' => $errMsg];
-        }
-
-        $data = json_decode($raw, true);
-
-        try {
-            $content = match ($provider) {
-                'gemini'   => $data['candidates'][0]['content']['parts'][0]['text'] ?? '',
-                'deepseek',
-                'grok',
-                'openai',
-                'kimi',
-                'minimax',
-                'groq',
-                'openrouter' => $data['choices'][0]['message']['content'] ?? '',
-                default      => '',
-            };
-        } catch (\Throwable) {
-            $content = '';
-        }
-
-        return ['content' => $content ?: '(No response)', 'error' => null];
-    }
-
-    // ──────────────────────────────────────────────────────────────────────────
-    // MASTER MODEL EVALUATION
-    // ──────────────────────────────────────────────────────────────────────────
-
-    private function queryMasterModel(array $masterConfig, string $userPrompt, array $modelResults): ?string
-    {
-        // Build a rich evaluation prompt for the master model
-        $evaluationPrompt = "You are an expert AI evaluator. A user asked the following question:\n\n";
-        $evaluationPrompt .= "\"{$userPrompt}\"\n\n";
-        $evaluationPrompt .= "The following AI models provided answers:\n\n";
-
-        foreach ($modelResults as $result) {
-            if (!empty($result['content']) && !$result['error']) {
-                $evaluationPrompt .= "--- {$result['model_name']} ---\n{$result['content']}\n\n";
-            }
-        }
-
-        $evaluationPrompt .= "Evaluate these responses and:\n";
-        $evaluationPrompt .= "1. Identify which response is the **best** and explain why briefly.\n";
-        $evaluationPrompt .= "2. Point out any incorrect or misleading information in any response.\n";
-        $evaluationPrompt .= "3. If appropriate, provide a synthesized final answer combining the best parts.\n";
-        $evaluationPrompt .= "Keep your evaluation concise and focused (2-4 paragraphs).";
-
-        $result = $this->querySingleModel($masterConfig, $evaluationPrompt);
-        return $result['error'] ? null : $result['content'];
-    }
-
-    private function querySingleModel(array $model, string $prompt): array
-    {
-        // Build a minimal single-turn history for the master model evaluation prompt.
-        $singleHistory = [['role' => 'user', 'model_name' => null, 'content' => $prompt]];
-        $ch = $this->buildCurlHandle($model, $singleHistory, '');
-        if (!$ch) {
-            return ['content' => '', 'error' => 'Unknown provider.'];
-        }
-        curl_setopt($ch, CURLOPT_TIMEOUT, 300);
-        $raw      = curl_exec($ch);
-        $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        curl_close($ch);
-        return $this->parseApiResponse($model['provider'], $raw ?: null, $httpCode);
-    }
-
-    // ──────────────────────────────────────────────────────────────────────────
-    // MESSAGE HISTORY BUILDERS
-    // ──────────────────────────────────────────────────────────────────────────
-
-    /**
-     * Build an OpenAI-compatible messages array from conversation history.
-     *
-     * AI messages are filtered to only include responses from THIS specific model
-     * (identified by model_name), so each model gets a clean, alternating
-     * user/assistant thread without cross-model contamination.
-     */
-    private function buildOpenAiMessages(array $history, string $modelName, string $systemInstructions): array
-    {
-        $messages = [];
-
-        if ($systemInstructions !== '') {
-            $messages[] = ['role' => 'system', 'content' => $systemInstructions];
-        }
-
-        foreach ($history as $msg) {
-            if ($msg['role'] === 'user') {
-                $messages[] = ['role' => 'user', 'content' => $msg['content']];
-            } elseif ($msg['role'] === 'ai' && ($msg['model_name'] ?? '') === $modelName) {
-                $messages[] = ['role' => 'assistant', 'content' => $msg['content']];
-            }
-        }
-
-        return $messages;
-    }
-
-    /**
-     * Build a Gemini-compatible contents array from conversation history.
-     *
-     * Uses 'user' / 'model' roles. Filters AI messages to only include
-     * this model's responses. Merges consecutive user messages to prevent
-     * API errors caused by missed AI turns (e.g. when a model failed a prior turn).
-     */
-    private function buildGeminiContents(array $history, string $modelName): array
-    {
-        $contents = [];
-        $lastRole = null;
-
-        foreach ($history as $msg) {
-            if ($msg['role'] === 'user') {
-                if ($lastRole === 'user' && !empty($contents)) {
-                    // Merge into the previous user turn to avoid consecutive same-role error.
-                    $last = count($contents) - 1;
-                    $contents[$last]['parts'][0]['text'] .= "\n\n" . $msg['content'];
-                } else {
-                    $contents[] = ['role' => 'user', 'parts' => [['text' => $msg['content']]]];
-                    $lastRole   = 'user';
-                }
-            } elseif ($msg['role'] === 'ai' && ($msg['model_name'] ?? '') === $modelName) {
-                $contents[] = ['role' => 'model', 'parts' => [['text' => $msg['content']]]];
-                $lastRole   = 'model';
-            }
-        }
-
-        return $contents;
-    }
-
-    // ──────────────────────────────────────────────────────────────────────────
-    // MODEL ID RESOLVERS
-    // ──────────────────────────────────────────────────────────────────────────
-
-    private function resolveGeminiModelId(string $name): string
-    {
-        $map = [
-            'Gemini 2.0 Flash'   => 'gemini-2.0-flash',
-            'Gemini 2.0 Pro'     => 'gemini-2.0-pro-exp-02-05',
-            'Gemini 1.5 Flash'   => 'gemini-1.5-flash',
-            'Gemini 1.5 Pro'     => 'gemini-1.5-pro',
+        return [
+            'conversation_id'     => $conversationId,
+            'uuid'                => $uuid,
+            'persona_id'          => $personaId,
+            'user_message_id'     => $userMsgId,
+            'prompt'              => $prompt,
+            'settings'            => $settings,
+            'active_models'       => $activeModels,
+            'master_enabled'      => $masterEnabled,
+            'system_instructions' => $systemInstructions,
+            'history'             => $history,
+            'attachments'         => $attachments,
+            'web_search'          => $webSearch,
         ];
-        return $map[$name] ?? 'gemini-2.0-flash';
-    }
-
-    private function resolveDeepSeekModelId(string $name): string
-    {
-        $map = [
-            'DeepSeek R1'        => 'deepseek-reasoner',
-            'DeepSeek V3'        => 'deepseek-chat',
-        ];
-        return $map[$name] ?? 'deepseek-chat';
-    }
-
-    private function resolveGrokModelId(string $name): string
-    {
-        $map = [
-            'Grok-2'             => 'grok-2',
-            'Grok-2 Mini'        => 'grok-2-mini',
-            'Grok-3'             => 'grok-3',
-        ];
-        return $map[$name] ?? 'grok-2';
-    }
-
-    private function resolveOpenAIModelId(string $name): string
-    {
-        $map = [
-            'GPT-4o'             => 'gpt-4o',
-            'GPT-4o Mini'        => 'gpt-4o-mini',
-            'GPT-4 Turbo'        => 'gpt-4-turbo',
-            'o1'                 => 'o1',
-            'o3 Mini'            => 'o3-mini',
-        ];
-        return $map[$name] ?? 'gpt-4o';
-    }
-
-    private function resolveKimiModelId(string $name): string
-    {
-        $map = [
-            'Kimi k1.5'          => 'kimi-k1.5',
-            'moonshot-v1-8k'     => 'moonshot-v1-8k',
-            'moonshot-v1-32k'    => 'moonshot-v1-32k',
-            'moonshot-v1-128k'   => 'moonshot-v1-128k',
-        ];
-        return $map[$name] ?? 'moonshot-v1-8k';
-    }
-
-    private function resolveMiniMaxModelId(string $name): string
-    {
-        $map = [
-            'MiniMax-Text-01'    => 'minimax-text-01',
-            'abab6.5s-chat'      => 'abab6.5s-chat',
-            'abab5.5-chat'       => 'abab5.5-chat',
-        ];
-        return $map[$name] ?? 'abab6.5s-chat';
-    }
-
-    private function resolveGroqModelId(string $name): string
-    {
-        $map = [
-            'Llama 3.3 70B Versatile' => 'llama-3.3-70b-versatile',
-            'Llama 3.1 8B Instant'    => 'llama-3.1-8b-instant',
-            'Qwen3 32B'               => 'qwen/qwen3-32b',
-            'Grok Compound'           => 'groq/compound',
-        ];
-        return $map[$name] ?? 'llama-3.3-70b-versatile';
-    }
-
-    private function resolveOpenRouterModelId(string $name): string
-    {
-        $map = [
-            'Llama 3.3 70B (Free)'   => 'meta-llama/llama-3.3-70b-instruct:free',
-            'Llama 3.2 3B (Free)'    => 'meta-llama/llama-3.2-3b-instruct:free',
-            'Gemma 3 27B (Free)'     => 'google/gemma-3-27b-it:free',
-            'Gemma 3 12B (Free)'     => 'google/gemma-3-12b-it:free',
-        ];
-        return $map[$name] ?? 'meta-llama/llama-3.3-70b-instruct:free';
     }
 }

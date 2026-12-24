@@ -26,7 +26,7 @@ BACKUP_FILE="backups/my_coder_backup_YYYYMMDD_HHMMSS.sql"
 cat "$BACKUP_FILE" | docker compose exec -T mysql sh -c 'mysql -u root -p"$MYSQL_ROOT_PASSWORD" db_my_coder'
 
 # Re-run migrations to ensure schema currency
-docker compose exec -T my-coder php spark migrate --all
+docker compose exec -T coder-webapp php spark migrate --all
 ```
 
 ---

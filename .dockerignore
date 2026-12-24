@@ -1,27 +1,54 @@
-# Environments
+# Git & ignore metadata
+.git/
+.gitignore
+.dockerignore
+.editorconfig
+
+# Environment & secrets
 .env
 .env.*
 
-# IDEs
+# Local Composer vendor (installed fresh in image layer)
+vendor/
+
+# CodeIgniter 4 runtime state & user uploads
+writable/cache/*
+!writable/cache/index.html
+writable/debugbar/*
+!writable/debugbar/index.html
+writable/logs/*
+!writable/logs/index.html
+writable/session/*
+!writable/session/index.html
+writable/uploads/*
+!writable/uploads/index.html
+public/uploads/avatars/*
+!public/uploads/avatars/.gitkeep
+
+# Docs, tests, scripts & repo metadata (not needed in runtime image)
+docs/
+site/
+tests/
+scripts/
+build/
+README.md
+CONTRIBUTING.md
+AGENTS.md
+LICENSE
+mkdocs.yml
+docker-compose.yml
+phpunit.xml
+phpunit.xml.dist
+.phpunit.result.cache
+
+# Logs, local DBs, IDEs & OS files
+logs/
+*.log
+*.sqlite
+*.sqlite3
 .idea/
 .vscode/
-
-# Git
-.git/
-.gitignore
-
-# Dependencies
-vendor/
-node_modules/
-__pycache__/
-*.pyc
-.venv/
-venv/
-env/
-
-# Build
-build/
-dist/
-
-# OS
+*.swp
+*.swo
 .DS_Store
+Thumbs.db

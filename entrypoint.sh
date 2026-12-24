@@ -35,15 +35,16 @@ done
 
 echo "MySQL is ready!"
 
-# Ensure writable storage directories and permissions for Apache (www-data)
-echo "Ensuring writable storage permissions..."
+# Ensure writable storage and public upload directories/permissions for Apache (www-data)
+echo "Ensuring writable storage and upload permissions..."
 mkdir -p /var/www/html/writable/cache \
          /var/www/html/writable/session \
          /var/www/html/writable/logs \
          /var/www/html/writable/debugbar \
-         /var/www/html/writable/uploads
-chmod -R 775 /var/www/html/writable
-chown -R www-data:www-data /var/www/html/writable
+         /var/www/html/writable/uploads \
+         /var/www/html/public/uploads/avatars
+chmod -R 775 /var/www/html/writable /var/www/html/public/uploads
+chown -R www-data:www-data /var/www/html/writable /var/www/html/public/uploads
 
 # Run migrations (safe to run multiple times — only applies pending migrations)
 echo "Running database migrations..."

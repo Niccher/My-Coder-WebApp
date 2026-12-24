@@ -4,17 +4,17 @@
 
 | Source | Destination | Protocol / Transport | Authentication | Base URL / Address | Purpose |
 |---|---|---|---|---|---|
-| **Browser Client** | `my-coder-webapp` | HTTP/1.1 (JSON / AJAX) | Shield Session Cookie + `X-CSRF-TOKEN` | `http://<host>/api/v1/` | Chat prompts, settings, conversation retrieval |
-| **Browser Client** | `shared-dozzle` | HTTP/1.1 (WebSockets / SSE) | None (LAN access) | `http://<host>:8080/` | Container log streaming |
-| `my-coder-webapp` | `shared-mysql` | TCP (MySQL Wire Protocol) | Native MySQL credentials (`root`) | `mysql:3306` | Relational data persistence & migrations |
-| `my-coder-webapp` | **Google Gemini** | HTTPS REST | Query Parameter API Key | `https://generativelanguage.googleapis.com` | Model inference & reasoning |
-| `my-coder-webapp` | **OpenAI** | HTTPS REST | `Bearer <API_KEY>` Header | `https://api.openai.com/v1/` | Model inference |
-| `my-coder-webapp` | **DeepSeek** | HTTPS REST | `Bearer <API_KEY>` Header | `https://api.deepseek.com/v1/` | Model inference & reasoning |
-| `my-coder-webapp` | **xAI Grok** | HTTPS REST | `Bearer <API_KEY>` Header | `https://api.x.ai/v1/` | Model inference |
-| `my-coder-webapp` | **Moonshot Kimi** | HTTPS REST | `Bearer <API_KEY>` Header | `https://api.moonshot.cn/v1/` | Model inference |
-| `my-coder-webapp` | **MiniMax** | HTTPS REST | `Bearer <API_KEY>` Header | `https://api.minimax.chat/v1/` | Model inference |
-| `my-coder-webapp` | **Groq** | HTTPS REST | `Bearer <API_KEY>` Header | `https://api.groq.com/openai/v1/` | High-speed model inference |
-| `my-coder-webapp` | **OpenRouter** | HTTPS REST | `Bearer <API_KEY>` Header | `https://openrouter.ai/api/v1/` | Unified multi-provider inference |
+| **Browser Client** | `coder-webapp` | HTTP/1.1 (JSON / AJAX) | Shield Session Cookie + `X-CSRF-TOKEN` | `http://<host>/api/v1/` | Chat prompts, settings, conversation retrieval |
+| **Browser Client** | `coder-dozzle` | HTTP/1.1 (WebSockets / SSE) | None (LAN access) | `http://<host>:8080/` | Container log streaming |
+| `coder-webapp` | `coder-mysql` | TCP (MySQL Wire Protocol) | Native MySQL credentials (`root`) | `mysql:3306` | Relational data persistence & migrations |
+| `coder-webapp` | **Google Gemini** | HTTPS REST | Query Parameter API Key | `https://generativelanguage.googleapis.com` | Model inference & reasoning |
+| `coder-webapp` | **OpenAI** | HTTPS REST | `Bearer <API_KEY>` Header | `https://api.openai.com/v1/` | Model inference |
+| `coder-webapp` | **DeepSeek** | HTTPS REST | `Bearer <API_KEY>` Header | `https://api.deepseek.com/v1/` | Model inference & reasoning |
+| `coder-webapp` | **xAI Grok** | HTTPS REST | `Bearer <API_KEY>` Header | `https://api.x.ai/v1/` | Model inference |
+| `coder-webapp` | **Moonshot Kimi** | HTTPS REST | `Bearer <API_KEY>` Header | `https://api.moonshot.cn/v1/` | Model inference |
+| `coder-webapp` | **MiniMax** | HTTPS REST | `Bearer <API_KEY>` Header | `https://api.minimax.chat/v1/` | Model inference |
+| `coder-webapp` | **Groq** | HTTPS REST | `Bearer <API_KEY>` Header | `https://api.groq.com/openai/v1/` | High-speed model inference |
+| `coder-webapp` | **OpenRouter** | HTTPS REST | `Bearer <API_KEY>` Header | `https://openrouter.ai/api/v1/` | Unified multi-provider inference |
 
 ---
 
@@ -57,29 +57,64 @@ sequenceDiagram
     Master-->>App: Return master evaluation & ranking
     App->>DB: Persist Master Model evaluation into `messages` table
 
-    App-->>User: 200 OK JSON { conversation_id, responses: { [slot]: { model, content, error? } }, master_eval, master_model_name }
-    User->>User: DOMPurify + marked.js + Prism renders side-by-side tabs + Master evaluation
+    App-->>User: 200 OK JSON { conversation_id, uuid, models: [...], master_eval, master_model_name } (or SSE stream via POST /api/v1/chat/stream)
+    User->>User: DOMPurify + marked.js + Prism + KaTeX + Mermaid renders Grid/Tabs/Diff + Master evaluation
 ```
 
 ---
 
 ## 3. API Payload Specifications
 
-### `POST /api/v1/chat` Response Format
+### `POST /api/v1/chat` Response Format (Blocking JSON)
 ```json
 {
   "conversation_id": 42,
-  "responses": {
-    "1": {
-      "model": "gemini-2.5-flash",
-      "content": "Here is the binary search implementation..."
+  "uuid": "c4f1d2e3-...",
+  "persona_id": 0,
+  "user_message_id": 101,
+  "models": [
+    {
+      "id": 102,
+      "slot": 1,
+      "model_name": "gemini-2.5-flash",
+      "provider": "gemini",
+      "content": "Here is the binary search implementation...",
+      "reasoning": null,
+      "reasoning_ms": null,
+      "prompt_tokens": 120,
+      "completion_tokens": 240,
+      "latency_ms": 1150,
+      "cost_usd": 0.000162,
+      "error": null
     },
-    "2": {
-      "model": "deepseek-chat",
-      "content": "Python binary search implementation..."
+    {
+      "id": 103,
+      "slot": 2,
+      "model_name": "deepseek-chat",
+      "provider": "deepseek",
+      "content": "Python binary search implementation...",
+      "reasoning": null,
+      "reasoning_ms": null,
+      "prompt_tokens": 120,
+      "completion_tokens": 210,
+      "latency_ms": 1420,
+      "cost_usd": 0.000263,
+      "error": null
     }
-  },
+  ],
+  "master_message_id": 104,
   "master_eval": "### Master Evaluation\n\n**Winner:** Slot 1 (Gemini 2.5 Flash)\n\nBoth implementations are correct...",
-  "master_model_name": "gpt-4o"
+  "master_reasoning": null,
+  "master_reasoning_ms": null,
+  "master_model_name": "gpt-4.1"
 }
 ```
+
+### `POST /api/v1/chat/stream` (Real-Time SSE Events)
+Emits `text/event-stream` frames in real time as worker models and the Master Model stream tokens:
+- `meta`: `{ conversation_id, uuid, persona_id, user_message_id, slots, master_model_name, web_search_used }`
+- `delta` / `reasoning_delta`: `{ slot, text }`
+- `slot_done`: `{ slot, model_name, provider, content, reasoning, prompt_tokens, completion_tokens, latency_ms, ttft_ms, tokens_per_sec, cost_usd, error }`
+- `slot_saved`: `{ slot, message_id }` *(emitted only when `error` is null)*
+- `master_start` / `master_delta` / `master_reasoning_delta` / `master_done` / `master_saved`
+- `done`: `{ conversation_id }`

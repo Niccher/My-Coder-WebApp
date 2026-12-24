@@ -72,7 +72,7 @@
                 <span class="arch-port">:3306</span>
                 <div class="feature-icon purple"><i class="fa-solid fa-database"></i></div>
                 <h5>MySQL 8.4 LTS Relational DB</h5>
-                <span class="badge-service mb-3"><i class="fa-solid fa-hard-drive"></i> MySQL 8.4 &bull; Volume: mysql-data</span>
+                <span class="badge-service mb-3"><i class="fa-solid fa-hard-drive"></i> MySQL 8.4 &bull; Volume: coder-mysql-data</span>
                 <p>The persistent enterprise database store exposed on standard port 3306. Stores encrypted user credentials, API keys, conversations, personas, and folders. Configured with strict SQL modes and a dual-layer TCP healthcheck (<code>mysqladmin ping -h 127.0.0.1 && SELECT 1 FROM db_my_coder</code>) ensuring zero race conditions during cold boots.</p>
             </div>
 

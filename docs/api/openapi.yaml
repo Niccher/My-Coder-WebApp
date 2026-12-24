@@ -42,6 +42,92 @@ paths:
         '422':
           description: Validation failure (e.g. empty prompt).
 
+  /chat/stream:
+    post:
+      summary: Stream multi-model chat responses via Server-Sent Events (SSE)
+      description: Streams worker slot deltas, reasoning traces, telemetry, and Master evaluation in real time (`text/event-stream`).
+      responses:
+        '200':
+          description: SSE event stream (`meta`, `delta`, `reasoning_delta`, `slot_done`, `slot_saved`, `master_*`, `done`).
+        '403':
+          description: Invalid or unauthorized persona.
+        '422':
+          description: Validation failure.
+
+  /chat/regenerate-slot:
+    post:
+      summary: Regenerate a single worker slot reply without re-running all 6 slots
+      responses:
+        '200':
+          description: Regenerated slot reply with telemetry.
+
+  /messages/{id}/winner:
+    post:
+      summary: Promote an AI reply as the shared winner context for subsequent turns
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Winner promoted.
+
+  /context/fetch:
+    post:
+      summary: Fetch public web page or GitHub file/PR diff text (SSRF-guarded)
+      responses:
+        '200':
+          description: Clean extracted text context.
+        '422':
+          description: Invalid or blocked URL.
+
+  /usage:
+    get:
+      summary: Retrieve token usage, latency, and USD spend telemetry
+      responses:
+        '200':
+          description: Aggregated usage summary and pricing catalog status.
+
+  /pricing/sync:
+    post:
+      summary: Force-refresh live 24h pricing catalog from OpenRouter
+      responses:
+        '200':
+          description: Pricing catalog synced.
+
+  /prompts:
+    get:
+      summary: List user slash prompt templates
+      responses:
+        '200':
+          description: Array of prompt templates.
+    post:
+      summary: Create or update a slash prompt template
+      responses:
+        '201':
+          description: Prompt template created.
+
+  /settings/search:
+    get:
+      summary: Get masked encrypted Web Search configuration (slot 8)
+      responses:
+        '200':
+          description: Web search provider and masked API key.
+    post:
+      summary: Save or clear Tavily/Brave Web Search configuration (slot 8)
+      responses:
+        '200':
+          description: Web search settings saved.
+
+  /models/discover:
+    post:
+      summary: Discover live model IDs from a configured provider
+      responses:
+        '200':
+          description: Live or curated fallback model ID list.
+
   /settings:
     get:
       summary: Get active user model slots
@@ -66,10 +152,14 @@ paths:
                         type: integer
                       provider:
                         type: string
-                        enum: [gemini, deepseek, grok, openai, kimi, minimax, groq, openrouter]
+                        enum: [gemini, deepseek, grok, openai, anthropic, kimi, minimax, groq, openrouter, custom]
                       model_name:
                         type: string
                       api_key:
+                        type: string
+                      clear_key:
+                        type: boolean
+                      base_url:
                         type: string
                       history_limit:
                         type: integer

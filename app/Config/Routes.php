@@ -17,14 +17,34 @@ $routes->get('/c/(:segment)', 'Chat::index/$1', ['filter' => 'session']);
 
 // API routes definition closure (RESTful v1 and backward-compatible alias)
 $apiRoutes = static function ($routes) {
-    // Chat action (multi-model orchestration)
+    // Chat actions (multi-model orchestration, real-time SSE streaming, single-slot regen, winner promotion)
     $routes->post('chat', 'ChatController::send');
+    $routes->post('chat/stream', 'ChatController::stream');
+    $routes->post('chat/regenerate-slot', 'ChatController::regenerateSlot');
+    $routes->post('messages/(:num)/winner', 'ChatController::markWinner/$1');
 
-    // Settings (GET, POST, PUT, PATCH)
+    // Usage Telemetry, Dynamic Pricing Sync & Context Fetch
+    $routes->get('usage', 'UsageController::index');
+    $routes->post('pricing/sync', 'UsageController::syncPricing');
+    $routes->post('context/fetch', 'ContextController::fetchUrl');
+
+    // Encrypted Web Search Settings (slot 8)
+    $routes->get('settings/search', 'SettingsController::getSearchSettings');
+    $routes->post('settings/search', 'SettingsController::saveSearchSettings');
+
+    // Prompt Library / Slash Templates
+    $routes->get('prompts', 'PromptTemplatesController::index');
+    $routes->post('prompts', 'PromptTemplatesController::save');
+    $routes->put('prompts/(:num)', 'PromptTemplatesController::save/$1');
+    $routes->delete('prompts/(:num)', 'PromptTemplatesController::delete/$1');
+
+    // Settings (GET, POST, PUT, PATCH) & Live Model Discovery
     $routes->get('settings', 'SettingsController::index');
     $routes->post('settings', 'SettingsController::save');
     $routes->put('settings', 'SettingsController::save');
     $routes->patch('settings', 'SettingsController::save');
+    $routes->patch('settings/slot/(:num)/toggle', 'SettingsController::toggleSlot/$1');
+    $routes->post('models/discover', 'SettingsController::discoverModels');
 
     // Conversations resource (GET, POST branch, PUT/PATCH, DELETE)
     $routes->get('conversations/paginated', 'ConversationsController::listPaginated');
@@ -34,6 +54,7 @@ $apiRoutes = static function ($routes) {
     $routes->patch('conversations/(:num)', 'ConversationsController::update/$1');
     $routes->patch('conversations/(:num)/folder', 'ConversationsController::updateFolder/$1');
     $routes->post('conversations/(:num)/branch', 'ConversationsController::branch/$1');
+    $routes->post('conversations/(:num)/truncate', 'ConversationsController::truncate/$1');
     $routes->delete('conversations/(:num)', 'ConversationsController::delete/$1');
 
     // Personas resource (GET, POST, PUT, PATCH, DELETE)

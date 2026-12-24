@@ -59,7 +59,7 @@
                     <span class="badge-service bg-web"><i class="fa-solid fa-server me-1"></i> Web Tier</span>
                     <span class="arch-port">:80 / HTTP</span>
                 </div>
-                <h4 style="font-weight: 700; margin-bottom: 0.5rem;">my-coder-webapp</h4>
+                <h4 style="font-weight: 700; margin-bottom: 0.5rem;">coder-webapp</h4>
                 <p style="color: var(--landing-muted); font-size: 0.95rem; line-height: 1.6;">
                     PHP 8.4.27 runtime with Apache and CodeIgniter 4.6.4. Executes concurrent AI API requests via <code>curl_multi</code>, manages sessions, and delivers reactive chat views.
                 </p>
@@ -72,9 +72,9 @@
                     <span class="badge-service bg-db"><i class="fa-solid fa-database me-1"></i> Database</span>
                     <span class="arch-port">:3306 / TCP</span>
                 </div>
-                <h4 style="font-weight: 700; margin-bottom: 0.5rem;">shared-mysql</h4>
+                <h4 style="font-weight: 700; margin-bottom: 0.5rem;">coder-mysql</h4>
                 <p style="color: var(--landing-muted); font-size: 0.95rem; line-height: 1.6;">
-                    Official MySQL 8.4 LTS container with persistent named volume storage (<code>mysql-data</code>), utf8mb4 collation, and built-in TCP socket healthcheck probes.
+                    Official MySQL 8.4 LTS container with persistent named volume storage (<code>coder-mysql-data</code>), utf8mb4 collation, and built-in TCP socket healthcheck probes.
                 </p>
                 <div style="font-size: 0.85rem; color: #4ade80;">
                     <i class="fa-solid fa-shield-halved me-1"></i> AES-256 encrypted API keys &bull; Isolated bridge network
@@ -85,7 +85,7 @@
                     <span class="badge-service bg-log"><i class="fa-solid fa-chart-line me-1"></i> Observability</span>
                     <span class="arch-port">:8080 / HTTP</span>
                 </div>
-                <h4 style="font-weight: 700; margin-bottom: 0.5rem;">shared-dozzle</h4>
+                <h4 style="font-weight: 700; margin-bottom: 0.5rem;">coder-dozzle</h4>
                 <p style="color: var(--landing-muted); font-size: 0.95rem; line-height: 1.6;">
                     Real-time container log viewer connected to <code>/var/run/docker.sock</code> (read-only). Stream WebApp access logs, PHP stack traces, and MySQL queries from any browser.
                 </p>
