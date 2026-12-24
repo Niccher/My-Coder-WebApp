@@ -27,11 +27,16 @@ class UserController extends BaseController
         $avatar   = $this->request->getFile('avatar');
 
         $rules = [
-            'username' => 'required|min_length[3]|max_length[30]',
+            'username' => 'required|min_length[3]|max_length[30]|is_unique[users.username,id,' . $user->id . ']',
             'bio'      => 'permit_empty|max_length[500]',
         ];
 
-        if ($avatar && $avatar->isValid()) {
+        if ($avatar && $avatar->getError() !== UPLOAD_ERR_NO_FILE) {
+            if (!$avatar->isValid()) {
+                return $this->failValidationErrors([
+                    'avatar' => $avatar->getErrorString() . ' (' . $avatar->getError() . ')',
+                ]);
+            }
             $rules['avatar'] = 'is_image[avatar]|mime_in[avatar,image/jpg,image/jpeg,image/png,image/webp]|max_size[avatar,2048]';
         }
 

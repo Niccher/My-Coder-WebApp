@@ -1,12 +1,12 @@
 # Standalone Docker Compose for My Coder WebApp
 # Usage: bash scripts/deploy.sh   (auto-generates .env credentials & runs migrations)
 #    or: docker compose up --build -d  (requires .env with MYSQL_ROOT_PASSWORD)
-# Spins up the webapp, MySQL 8.4, and Dozzle log viewer on hosts-shared-network.
+# Spins up the webapp, MySQL 8.4, and Dozzle log viewer on coder-network.
 
 services:
   mysql:
     image: mysql:8.4
-    container_name: shared-mysql
+    container_name: coder-mysql
     restart: unless-stopped
     ports:
       - "${MYSQL_BIND_IP:-127.0.0.1}:3306:3306"
@@ -21,27 +21,27 @@ services:
       retries: 20
       start_period: 15s
     volumes:
-      - mysql-data:/var/lib/mysql
+      - coder-mysql-data:/var/lib/mysql
     networks:
-      - shared-network
+      - coder-network
 
   dozzle:
     image: amir20/dozzle:v8.12.2
-    container_name: shared-dozzle
+    container_name: coder-dozzle
     restart: unless-stopped
     ports:
       - "${DOZZLE_BIND_IP:-0.0.0.0}:8080:8080"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
     networks:
-      - shared-network
+      - coder-network
 
-  my-coder:
+  coder-webapp:
     build:
       context: .
       dockerfile: Dockerfile
-    image: my-coder-webapp:latest
-    container_name: my-coder-webapp
+    image: coder-image-webapp:latest
+    container_name: coder-webapp
     restart: unless-stopped
     ports:
       - "80:80"
@@ -64,11 +64,11 @@ services:
       mysql:
         condition: service_healthy
     networks:
-      - shared-network
+      - coder-network
 
 volumes:
-  mysql-data:
+  coder-mysql-data:
 
 networks:
-  shared-network:
-    name: hosts-shared-network
+  coder-network:
+    name: coder-network

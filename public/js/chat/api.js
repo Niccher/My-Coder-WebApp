@@ -4,6 +4,13 @@ export function getCsrfToken() {
     return document.querySelector('meta[name="X-CSRF-TOKEN"]')?.getAttribute('content') || '';
 }
 
+function handleSessionExpiry(res) {
+    if (res.status === 401 || (res.redirected && res.url && res.url.includes('/login'))) {
+        window.location.href = '/login';
+        throw new Error('Your session has expired. Redirecting to login...');
+    }
+}
+
 export async function apiJson(url, { method = 'GET', body = null, signal = undefined } = {}) {
     const headers = { 'X-CSRF-TOKEN': getCsrfToken(), 'Accept': 'application/json' };
     const init = { method, headers, signal };
@@ -12,6 +19,7 @@ export async function apiJson(url, { method = 'GET', body = null, signal = undef
         init.body = JSON.stringify(body);
     }
     const res = await fetch(url, init);
+    handleSessionExpiry(res);
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
         const msg = data?.messages?.error || data?.message || `Request failed (${res.status})`;
@@ -29,6 +37,7 @@ export async function apiForm(url, formData) {
         headers: { 'X-CSRF-TOKEN': getCsrfToken() },
         body: formData,
     });
+    handleSessionExpiry(res);
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
         const msg = typeof data?.messages === 'object'
@@ -53,6 +62,8 @@ export async function streamSse(url, body, { signal, onEvent }) {
         body: JSON.stringify(body),
         signal,
     });
+
+    handleSessionExpiry(res);
 
     if (!res.ok) {
         const data = await res.json().catch(() => ({}));

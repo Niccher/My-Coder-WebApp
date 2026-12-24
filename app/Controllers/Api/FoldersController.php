@@ -82,8 +82,9 @@ class FoldersController extends BaseController
             return $this->failNotFound('Folder not found.');
         }
 
-        // Unlink conversations belonging to this user
+        // Unlink conversations and delete folder atomically
         $db = Database::connect();
+        $db->transStart();
         $db->table('conversations')
             ->where('folder_id', $id)
             ->where('user_id', $userId)
@@ -91,6 +92,11 @@ class FoldersController extends BaseController
 
         // Delete folder strictly for this user
         $folderModel->delete($id);
+        $db->transComplete();
+
+        if ($db->transStatus() === false) {
+            return $this->failServerError('Failed to delete folder.');
+        }
 
         return $this->respondDeleted(['id' => $id]);
     }

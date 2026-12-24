@@ -24,7 +24,7 @@ Even as a single-database application designed for 1–20 users (and scalable to
 | **Repudiation** | Abuse / unauthorized mutations | CodeIgniter structured logs + Shield `auth_logins` audit table. | Centralize structured JSON logs with user/request correlation IDs and configurable retention. |
 | **Information Disclosure** | `.env`, MySQL `:3306`, Dozzle `:8080`, avatars | Dynamic per-install MySQL password (`<container_name>_YYYY_MM_DD_<8hex>`), `.env` `chmod 600` & gitignored, `MYSQL_BIND_IP=127.0.0.1`, `DBDebug` disabled in production, `/debug/*` routes disabled in production. | Set `DOZZLE_BIND_IP=127.0.0.1` (access via SSH tunnel/VPN/auth proxy); move avatars from `public/uploads/avatars/` to authenticated/presigned S3/MinIO URLs; replace shared DB `root` with a least-privilege app user. |
 | **Denial of Service** | `/api/v1/chat` fan-out | `auth-rates` filter + per-slot `curl_multi` timeouts. | Move rate-limiting and sessions to Redis across replicas; add reverse-proxy request size/rate limits. |
-| **Elevation of Privilege** | Docker socket & filesystem | `shared-dozzle` mounts `/var/run/docker.sock` read-only (`:ro`); `writable/` restricted to `775` (`www-data`). | Run WebApp behind non-root reverse proxy; isolate production DB on a private VPC/subnet. |
+| **Elevation of Privilege** | Docker socket & filesystem | `coder-dozzle` mounts `/var/run/docker.sock` read-only (`:ro`); `writable/` restricted to `775` (`www-data`). | Run WebApp behind non-root reverse proxy; isolate production DB on a private VPC/subnet. |
 
 ---
 

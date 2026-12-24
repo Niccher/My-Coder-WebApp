@@ -102,7 +102,9 @@ class SettingsController extends BaseController
                     : ($current[$slotNum]['is_enabled'] ?? true),
             ];
 
-            if ($apiKey !== '' && !str_starts_with($apiKey, '****')) {
+            if (!empty($slot['clear_key']) || $provider === '') {
+                $data['api_key'] = null;
+            } elseif ($apiKey !== '' && !str_starts_with($apiKey, '****')) {
                 $data['api_key'] = $apiKey;
             } elseif (isset($current[$slotNum]['api_key'])) {
                 $data['api_key'] = $current[$slotNum]['api_key'];
@@ -181,7 +183,9 @@ class SettingsController extends BaseController
             'is_enabled' => true,
         ];
 
-        if ($apiKey !== '' && !str_starts_with($apiKey, '****')) {
+        if (!empty($body['clear_key']) || $provider === '') {
+            $data['api_key'] = null;
+        } elseif ($apiKey !== '' && !str_starts_with($apiKey, '****')) {
             $data['api_key'] = $apiKey;
         } elseif (!empty($current[self::SEARCH_SLOT]['api_key'])) {
             $data['api_key'] = $current[self::SEARCH_SLOT]['api_key'];

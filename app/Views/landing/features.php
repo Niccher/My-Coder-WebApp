@@ -53,7 +53,7 @@
             <div class="feature-card">
                 <div class="feature-icon blue"><i class="fa-solid fa-database"></i></div>
                 <h5>MySQL 8.4 LTS Persistence</h5>
-                <p>Enterprise data storage backed by official MySQL 8.4 LTS. Volume persistence via <code>mysql-data</code>, automatic database seeding, utf8mb4 collation, and container TCP health probe integration.</p>
+                <p>Enterprise data storage backed by official MySQL 8.4 LTS. Volume persistence via <code>coder-mysql-data</code>, automatic database seeding, utf8mb4 collation, and container TCP health probe integration.</p>
             </div>
             <div class="feature-card">
                 <div class="feature-icon cyan"><i class="fa-brands fa-php"></i></div>

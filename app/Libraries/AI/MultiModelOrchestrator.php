@@ -48,9 +48,14 @@ class MultiModelOrchestrator
 
         $running = null;
         do {
-            curl_multi_exec($multiCurl, $running);
-            curl_multi_select($multiCurl);
-        } while ($running > 0);
+            $status = curl_multi_exec($multiCurl, $running);
+            if ($running > 0) {
+                // Guard against -1 return from curl_multi_select (prevents 100% CPU busy-spin)
+                if (curl_multi_select($multiCurl, 0.05) === -1) {
+                    usleep(10_000);
+                }
+            }
+        } while ($running > 0 && $status === CURLM_OK);
 
         foreach ($curlHandles as $slot => $ch) {
             $raw       = curl_multi_getcontent($ch);
@@ -281,6 +286,10 @@ class MultiModelOrchestrator
         $ch = self::createHandle($spec['url'], $spec['payload'], $spec['headers']);
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, false);
         curl_setopt($ch, CURLOPT_WRITEFUNCTION, static function ($ch, string $chunk) use ($slot, &$state, $emit, $deltaEvent, $reasoningEvent): int {
+            // Abort upstream provider request immediately if the browser disconnected (saves tokens)
+            if (connection_aborted()) {
+                return 0;
+            }
             $len = strlen($chunk);
             $httpCode = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
             if ($httpCode >= 400) {

@@ -75,10 +75,12 @@ export function initMarkdownRenderer() {
 
 export function renderSafeMarkdown(content) {
     if (!content) return '';
+    // Fail-closed: if DOMPurify failed to load, render escaped plain text instead of raw HTML
+    if (typeof DOMPurify === 'undefined') {
+        return escapeHtml(content);
+    }
     const raw = marked.parse(content);
-    return typeof DOMPurify !== 'undefined'
-        ? DOMPurify.sanitize(raw, { ADD_ATTR: ['data-artifact-id', 'data-rendered'] })
-        : raw;
+    return DOMPurify.sanitize(raw, { ADD_ATTR: ['data-artifact-id', 'data-rendered'] });
 }
 
 export function enhanceRichContent($root) {
@@ -104,7 +106,12 @@ export function enhanceRichContent($root) {
             $el.attr('data-rendered', 'true');
             if (!art?.code) return;
             mermaid.render('mmd_inline_' + (++mermaidSeq), art.code)
-                .then(res => $el.html(res.svg))
+                .then(res => {
+                    const safeSvg = typeof DOMPurify !== 'undefined'
+                        ? DOMPurify.sanitize(res.svg, { USE_PROFILES: { svg: true, svgFilters: true } })
+                        : '';
+                    $el.html(safeSvg);
+                })
                 .catch(() => $el.html('<span class="text-warning small"><i class="fa-solid fa-triangle-exclamation me-1"></i>Diagram syntax error — click Preview or inspect code below.</span>'));
         });
     }

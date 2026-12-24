@@ -33,7 +33,7 @@ flowchart TD
     Dozzle["Dozzle Log Viewer (:8080)"]
     DockerSock["/var/run/docker.sock"]
 
-    subgraph AppContainer["Application Container (my-coder-webapp :80)"]
+    subgraph AppContainer["Application Container (coder-webapp :80)"]
         Apache["Apache 2.4 (VirtualHost /public)"]
         CI4["CodeIgniter 4.5+ (PHP 8.4.27)"]
         Shield["CodeIgniter Shield Auth"]

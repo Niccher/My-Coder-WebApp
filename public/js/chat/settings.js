@@ -435,7 +435,10 @@ export function initSettings() {
         const f = this.files[0];
         if (!f) return;
         const r = new FileReader();
-        r.onload = e => $('#settings-avatar-preview').html(`<img src="${e.target.result}" class="w-100 h-100 rounded-circle object-fit-cover">`);
+        r.onload = e => {
+            const img = $('<img>', { class: 'w-100 h-100 rounded-circle object-fit-cover' }).attr('src', String(e.target.result || ''));
+            $('#settings-avatar-preview').empty().append(img);
+        };
         r.readAsDataURL(f);
     });
     $('#save-profile-btn').on('click', async function () {
@@ -452,7 +455,8 @@ export function initSettings() {
             const res = await apiForm('/api/v1/user/profile', fd);
             showToast(res.message || 'Profile updated.', 'success');
             if (res.user?.avatar) {
-                $('#sidebar-avatar').html(`<img src="${res.user.avatar}" class="w-100 h-100 rounded-circle object-fit-cover">`);
+                const img = $('<img>', { class: 'w-100 h-100 rounded-circle object-fit-cover' }).attr('src', String(res.user.avatar));
+                $('#sidebar-avatar').empty().append(img);
                 window.serverData.userAvatar = res.user.avatar;
             }
             $('#sidebar-username').text(res.user.username);

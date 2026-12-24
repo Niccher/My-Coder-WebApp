@@ -30,7 +30,7 @@ app/
 
 ## 2. Essential Spark CLI Commands
 
-Run these inside the container (`docker compose exec my-coder <command>`) or natively:
+Run these inside the container (`docker compose exec coder-webapp <command>`) or natively:
 
 ```bash
 # Display system information and routes

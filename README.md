@@ -8,7 +8,7 @@ A self-hosted multi-model AI coding and research workspace built on **PHP 8.4**,
 | **Backend & Auth** | PHP `8.4` (Apache 2.4), CodeIgniter 4, CodeIgniter Shield (`SessionAuth`, `TokenAuth`, `ChainAuth`, `JWTAuth`) |
 | **Frontend Workspace** | Vanilla JS, `marked.js`, `DOMPurify`, `Prism.js`, `KaTeX`, `Mermaid.js`, Sandboxed Artifact Drawer |
 | **Database & Logs** | MySQL `8.4` (`db_my_coder`, `utf8mb4`), Dozzle `v8.12.2` |
-| **Container Runtime** | 3 Docker containers on `hosts-shared-network` (`docker-compose.yml`) |
+| **Container Runtime** | 3 Docker containers on `coder-network` (`docker-compose.yml`) |
 | **Target Scale** | Personal, family, or small dev teams (`1`–`20` users out of the box) with Docker scaling path |
 | **Git History** | `34` commits (`2026-04-01` to `2026-12-13`), active branch `dev` |
 | **Branches** | `master`, `dev` |
@@ -46,16 +46,16 @@ When debugging a subtle concurrency bug or comparing architectural designs, rely
 
 ## 2. System Architecture
 
-`My-Coder-WebApp` runs a compact 3-container Docker Compose stack on `hosts-shared-network`. The Apache + PHP 8.4 container (`my-coder-webapp`) terminates browser traffic on port `80`, persists tenant data in `shared-mysql` (`127.0.0.1:3306`), and dispatches outbound HTTPS fan-out calls directly to each user's configured frontier AI providers.
+`My-Coder-WebApp` runs a compact 3-container Docker Compose stack on `coder-network`. The Apache + PHP 8.4 container (`coder-webapp`) terminates browser traffic on port `80`, persists tenant data in `coder-mysql` (`127.0.0.1:3306`), and dispatches outbound HTTPS fan-out calls directly to each user's configured frontier AI providers.
 
 ```mermaid
 flowchart LR
-    Browser["User Browser (Multi-Tab Chat, Folders, Personas, DOMPurify, Prism.js)"] -->|"HTTP and /api/v1/* (:80)"| WebApp["my-coder-webapp (PHP 8.4 Apache, CodeIgniter 4, Shield Auth, curl_multi)"]
+    Browser["User Browser (Multi-Tab Chat, Folders, Personas, DOMPurify, Prism.js)"] -->|"HTTP and /api/v1/* (:80)"| WebApp["coder-webapp (PHP 8.4 Apache, CodeIgniter 4, Shield Auth, curl_multi)"]
 
-    subgraph DockerStack["Docker Bridge Network (hosts-shared-network)"]
-        WebApp -->|"MySQLi :3306"| MySQL["shared-mysql (MySQL 8.4 db_my_coder on 127.0.0.1:3306)"]
+    subgraph DockerStack["Docker Bridge Network (coder-network)"]
+        WebApp -->|"MySQLi :3306"| MySQL["coder-mysql (MySQL 8.4 db_my_coder on 127.0.0.1:3306)"]
         MySQL -->|"Encrypted Keys and History"| WebApp
-        Dozzle["shared-dozzle (Dozzle v8.12.2 on Port 8080)"]
+        Dozzle["coder-dozzle (Dozzle v8.12.2 on Port 8080)"]
     end
 
     subgraph FrontierAPIs["External & Local AI APIs (BYOK HTTPS / Local HTTP)"]
@@ -75,9 +75,9 @@ flowchart LR
 
 | Container / Layer | Image / Core Files | Port / Binding | Persistence & Health | Role |
 | :--- | :--- | :--- | :--- | :--- |
-| **`my-coder-webapp`** | `Dockerfile` (`my-coder-webapp:latest`, PHP 8.4 Apache) | Host `80:80` | Bind mount `.:/var/www/html` + isolated `/var/www/html/vendor`; `depends_on: mysql (healthy)` | Serves Web UI, Shield auth, `/api/v1/*` REST API, `curl_multi` fan-out, and `AES-256-CTR` encryption |
-| **`shared-mysql`** | `mysql:8.4` | `${MYSQL_BIND_IP:-127.0.0.1}:3306:3306` | `mysql-data` volume; `mysqladmin ping` + `SELECT 1` on `db_my_coder` (`5s` interval) | Persists Shield users, `user_settings`, `conversations`, `messages`, `personas`, and `folders` |
-| **`shared-dozzle`** | `amir20/dozzle:v8.12.2` | `${DOZZLE_BIND_IP:-0.0.0.0}:8080:8080` | Read-only `/var/run/docker.sock` mount | Live browser container log viewer (`restart: unless-stopped`) |
+| **`coder-webapp`** | `Dockerfile` (`coder-image-webapp:latest`, PHP 8.4 Apache) | Host `80:80` | Bind mount `.:/var/www/html` + isolated `/var/www/html/vendor`; `depends_on: mysql (healthy)` | Serves Web UI, Shield auth, `/api/v1/*` REST API, `curl_multi` fan-out, and `AES-256-CTR` encryption |
+| **`coder-mysql`** | `mysql:8.4` | `${MYSQL_BIND_IP:-127.0.0.1}:3306:3306` | `coder-mysql-data` volume; `mysqladmin ping` + `SELECT 1` on `db_my_coder` (`5s` interval) | Persists Shield users, `user_settings`, `conversations`, `messages`, `personas`, and `folders` |
+| **`coder-dozzle`** | `amir20/dozzle:v8.12.2` | `${DOZZLE_BIND_IP:-0.0.0.0}:8080:8080` | Read-only `/var/run/docker.sock` mount | Live browser container log viewer (`restart: unless-stopped`) |
 | **API Controllers** | `ChatController`, `ConversationsController`, `FoldersController`, `PersonasController`, `SettingsController`, `UserController` | `/api/v1/*` | Scoped by `auth()->id()` + global CSRF + `secureheaders` | Handles chat execution, paginated search, folder management, persona defaults, and encrypted settings |
 | **Frontend Workspace** | `public/`, `app/Views/`, `marked.js`, `DOMPurify`, `Prism.js` | Browser client | Renders sanitized Markdown and syntax-highlighted code blocks | Multi-tab model comparison, folder sidebar, persona selector, Settings modal |
 
@@ -159,7 +159,7 @@ Users configure any mix of up to 6 parallel worker slots plus a 7th Master Synth
 Running `bash scripts/deploy.sh` handles fresh setup and idempotent re-deployments without overwriting active credentials:
 - Detects the host IP address and initializes `.env` from `.env.example` with `chmod 600` permissions.
 - Generates a unique MySQL password (`<container>_YYYY_MM_DD_<8hex>`) and a 256-bit `hex2bin:` `encryption.key` on first run while preserving existing values on re-run.
-- Builds `my-coder-webapp:latest`, brings up `shared-mysql`, waits for the `mysqladmin ping` + `SELECT 1` healthcheck on `db_my_coder`, enforces `writable/` permissions, executes CodeIgniter migrations in `entrypoint.sh`, and probes HTTP readiness.
+- Builds `coder-image-webapp:latest`, brings up `coder-mysql`, waits for the `mysqladmin ping` + `SELECT 1` healthcheck on `db_my_coder`, enforces `writable/` permissions, executes CodeIgniter migrations in `entrypoint.sh`, and probes HTTP readiness.
 
 ### 4.9 Frontend Rendering, Workspace Views & Artifact Sandboxing
 The browser workspace avoids heavy bundler build steps by using modular Vanilla JS paired with focused client libraries:
@@ -192,7 +192,7 @@ My-Coder-WebApp/
 ├── system/                                  # CodeIgniter 4 framework system core
 ├── tests/unit/                              # HealthAndConfigTest.php & ProviderAndReasoningTest.php
 ├── Dockerfile                               # PHP 8.4 Apache image
-├── docker-compose.yml                       # 3-container orchestration on hosts-shared-network
+├── docker-compose.yml                       # 3-container orchestration on coder-network
 ├── entrypoint.sh                            # Container entrypoint (runs migrations & permissions)
 ├── AGENTS.md                                # Ground-truth boundaries & verification commands
 ├── CONTRIBUTING.md                          # Contributor workflow & branch policy
@@ -218,7 +218,7 @@ My-Coder-WebApp/
 
 | Setting / Variable | Location | Purpose |
 | :--- | :--- | :--- |
-| `MYSQL_ROOT_PASSWORD` | `.env` (auto-generated by `deploy.sh`, `chmod 600`) | Required by `docker-compose.yml` (`${MYSQL_ROOT_PASSWORD:?...}`) for `shared-mysql` & CI4 |
+| `MYSQL_ROOT_PASSWORD` | `.env` (auto-generated by `deploy.sh`, `chmod 600`) | Required by `docker-compose.yml` (`${MYSQL_ROOT_PASSWORD:?...}`) for `coder-mysql` & CI4 |
 | `encryption.key` | `.env` (auto-generated 256-bit `hex2bin:`) | Master OpenSSL `AES-256-CTR` key encrypting per-user AI API keys in MySQL |
 | `MYSQL_BIND_IP` | `.env` (default `127.0.0.1`) | Host bind interface for MySQL port `3306` (loopback-only by default) |
 | `DOZZLE_BIND_IP` | `.env` (default `0.0.0.0`) | Host bind interface for Dozzle log viewer port `8080` |
@@ -244,7 +244,7 @@ bash scripts/deploy.sh
 | Service | URL / Port | Notes |
 | :--- | :--- | :--- |
 | **Web Workspace & API** | `http://localhost` (Port `80`) | Register at `/register`, add BYOK provider keys in **Settings**, start prompting |
-| **MySQL Database** | `127.0.0.1:3306` | `db_my_coder` persisted in `mysql-data` volume |
+| **MySQL Database** | `127.0.0.1:3306` | `db_my_coder` persisted in `coder-mysql-data` volume |
 | **Dozzle Log Viewer** | `http://localhost:8080` | Live container logs (`amir20/dozzle:v8.12.2`) |
 
 Stop containers cleanly while keeping database data intact:
@@ -257,7 +257,7 @@ docker compose down
 
 ## 8. Production Deployment & Operations
 
-- **Loopback Database Binding:** `shared-mysql` binds to `127.0.0.1:3306` by default so the database is never exposed to public interfaces. Lock `DOZZLE_BIND_IP=127.0.0.1` in production or place Dozzle behind an authenticated reverse proxy.
+- **Loopback Database Binding:** `coder-mysql` binds to `127.0.0.1:3306` by default so the database is never exposed to public interfaces. Lock `DOZZLE_BIND_IP=127.0.0.1` in production or place Dozzle behind an authenticated reverse proxy.
 - **Vendor Preservation:** `docker-compose.yml` declares an anonymous volume at `/var/www/html/vendor` alongside the source bind mount so container-installed Composer dependencies stay intact (commit `bba25fa`).
 - **Scaling Path:** Built for `1`–`20` users on a single host out of the box, with a documented scaling trajectory in `docs/architecture/overview.md` (vertical resource tuning -> multi-replica PHP workers + Redis sessions + external object storage).
 
@@ -296,8 +296,8 @@ mkdocs build --strict
 | :--- | :--- | :--- |
 | **Port `80` or `8080` already in use** | Another web server or log viewer is bound on the host | Inspect with `sudo lsof -i :80` and stop the conflicting service or remap ports |
 | **Compose refuses to start with `MYSQL_ROOT_PASSWORD` error** | `.env` not initialized yet | Run `bash scripts/deploy.sh` first so `.env` credentials are generated |
-| **MySQL auth mismatch after re-deploy** | `.env` password differs from existing `mysql-data` volume | Check `docker compose logs mysql` and match `.env` to the existing volume password |
-| **Permission denied on `writable/`** | Volume ownership drift on host | Run `docker compose exec my-coder chown -R www-data:www-data /var/www/html/writable` |
+| **MySQL auth mismatch after re-deploy** | `.env` password differs from existing `coder-mysql-data` volume | Check `docker compose logs mysql` and match `.env` to the existing volume password |
+| **Permission denied on `writable/`** | Volume ownership drift on host | Run `docker compose exec coder-webapp chown -R www-data:www-data /var/www/html/writable` |
 
 ---
 

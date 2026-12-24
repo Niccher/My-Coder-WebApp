@@ -5,7 +5,7 @@
 - **Layout:** `app/` (CodeIgniter 4 application), `public/`, `scripts/deploy.sh`, `docs/` (`mkdocs.yml`), `Dockerfile`, `docker-compose.yml`.
 
 ## System Boundaries
-- **Core Services (`docker-compose.yml`):** `my-coder` (CodeIgniter 4 web app), `mysql`, `dozzle` on `shared-network`.
+- **Core Services (`docker-compose.yml`):** `coder-webapp` (CodeIgniter 4 web app, image `coder-image-webapp:latest`), `mysql` (`coder-mysql`), `dozzle` (`coder-dozzle`) on `coder-network`.
 - **BYOK Security:** Provider API keys (Gemini, OpenAI, DeepSeek, Grok, etc.) must be stored encrypted and never logged or returned in plaintext responses.
 
 ## Verification Commands (Run Before Finishing)

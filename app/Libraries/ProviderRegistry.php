@@ -280,7 +280,8 @@ class ProviderRegistry
     }
 
     /**
-     * Validate a custom base URL (must be http:// or https://).
+     * Validate a custom base URL (must be http:// or https://) and block cloud metadata
+     * endpoints and internal Docker infrastructure hostnames (SSRF guard).
      */
     public static function sanitizeBaseUrl(?string $url, string $provider = 'custom'): string
     {
@@ -293,8 +294,26 @@ class ProviderRegistry
         }
 
         $parsed = parse_url($clean);
-        $scheme = strtolower($parsed['scheme'] ?? '');
-        if (!in_array($scheme, ['http', 'https'], true) || empty($parsed['host'])) {
+        $scheme = strtolower((string) ($parsed['scheme'] ?? ''));
+        $host   = strtolower(trim((string) ($parsed['host'] ?? ''), '[]'));
+        if (!in_array($scheme, ['http', 'https'], true) || $host === '') {
+            return $default;
+        }
+
+        // Always block cloud metadata endpoints and internal container services
+        $blockedHosts = [
+            '169.254.169.254',
+            '169.254.170.2',
+            'fd00:ec2::254',
+            'metadata.google.internal',
+            'metadata.goog',
+            'mysql',
+            'coder-mysql',
+            'dozzle',
+            'coder-dozzle',
+            'coder-webapp',
+        ];
+        if (in_array($host, $blockedHosts, true) || str_starts_with($host, '169.254.')) {
             return $default;
         }
 
@@ -505,6 +524,8 @@ class ProviderRegistry
         curl_setopt_array($ch, [
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_HTTPGET        => true,
+            CURLOPT_FOLLOWLOCATION => false,
+            CURLOPT_PROTOCOLS      => CURLPROTO_HTTP | CURLPROTO_HTTPS,
             CURLOPT_HTTPHEADER     => $headers,
             CURLOPT_TIMEOUT        => 15,
             CURLOPT_CONNECTTIMEOUT => 8,

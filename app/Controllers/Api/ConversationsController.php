@@ -111,9 +111,16 @@ class ConversationsController extends BaseController
             return $this->failNotFound('Conversation not found.');
         }
 
+        $db = \Config\Database::connect();
+        $db->transStart();
         $msgModel = new MessageModel();
         $msgModel->where('conversation_id', $id)->delete();
         $convModel->delete($id);
+        $db->transComplete();
+
+        if ($db->transStatus() === false) {
+            return $this->failServerError('Failed to delete conversation.');
+        }
 
         return $this->respondDeleted(['message' => 'Conversation deleted.']);
     }
@@ -156,9 +163,12 @@ class ConversationsController extends BaseController
             ->orderBy('id', 'ASC')
             ->findAll();
 
-        // Create the new branched conversation
-        $branchTitle  = mb_substr($conv['title'], 0, 50) . ' (Branch)';
-        $newConvId    = $convModel->insert(['user_id' => $userId, 'title' => $branchTitle], true);
+        // Create the new branched conversation and copy messages atomically
+        $branchTitle = mb_substr($conv['title'], 0, 50) . ' (Branch)';
+        $db          = \Config\Database::connect();
+        $db->transStart();
+
+        $newConvId = $convModel->insert(['user_id' => $userId, 'title' => $branchTitle], true);
 
         // Bulk-insert copied messages (preserving reasoning, telemetry, and winner flag)
         foreach ($messagesToCopy as $msg) {
@@ -177,6 +187,11 @@ class ConversationsController extends BaseController
                 'cost_usd'          => $msg['cost_usd'] ?? null,
                 'is_winner'         => $msg['is_winner'] ?? 0,
             ]);
+        }
+
+        $db->transComplete();
+        if ($db->transStatus() === false) {
+            return $this->failServerError('Failed to branch conversation.');
         }
 
         // Retrieve the new conversation's UUID

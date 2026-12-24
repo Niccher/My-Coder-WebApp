@@ -38,6 +38,7 @@
         <div class="input-group input-group-custom">
             <span class="input-group-text"><i class="fa-regular fa-envelope"></i></span>
             <input type="email" class="form-control auth-input" id="email" name="email"
+                   value="<?= esc(old('email') ?? '', 'attr') ?>"
                    placeholder="name@example.com" required autocomplete="email">
         </div>
     </div>

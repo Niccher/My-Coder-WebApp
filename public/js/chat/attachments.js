@@ -51,8 +51,9 @@ export function collectMediaAttachments() {
 }
 
 function addChip({ iconHtml, title, subtitle, thumbUrl = null, onRemove }) {
-    const thumb = thumbUrl
-        ? `<img src="${thumbUrl}" class="rounded-2 me-2 object-fit-cover flex-shrink-0" style="width:38px;height:38px;">`
+    const safeThumb = (typeof thumbUrl === 'string' && thumbUrl.startsWith('data:image/')) ? thumbUrl : null;
+    const thumb = safeThumb
+        ? '<img class="chip-thumb rounded-2 me-2 object-fit-cover flex-shrink-0" style="width:38px;height:38px;">'
         : `<span class="badge bg-primary px-2 py-2 rounded-3 me-2 shadow-sm d-flex align-items-center justify-content-center flex-shrink-0" style="width:38px;height:38px;">${iconHtml}</span>`;
 
     const $chip = $(`
@@ -65,6 +66,9 @@ function addChip({ iconHtml, title, subtitle, thumbUrl = null, onRemove }) {
             <button type="button" class="btn-close ms-auto chip-remove" aria-label="Remove" style="font-size: 0.65rem;"></button>
         </div>
     `);
+    if (safeThumb) {
+        $chip.find('img.chip-thumb').attr('src', safeThumb);
+    }
     $chip.find('.chip-remove').on('click', () => {
         onRemove();
         calculateTokens();
@@ -127,7 +131,7 @@ export function handleFiles(fileList) {
                 const item = { name: file.name, content: String(e.target.result || ''), type: 'file' };
                 state.textAttachments.push(item);
                 addChip({
-                    iconHtml: (file.name.split('.').pop() || 'TXT').toUpperCase().slice(0, 4),
+                    iconHtml: escapeHtml((file.name.split('.').pop() || 'TXT').toUpperCase().slice(0, 4)),
                     title: file.name,
                     subtitle: formatSize(file.size),
                     onRemove: () => { state.textAttachments = state.textAttachments.filter(x => x !== item); },

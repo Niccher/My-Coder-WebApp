@@ -103,9 +103,23 @@ final class AiServicesTest extends CIUnitTestCase
     public function testUrlContextFetcherBlocksSsrfAndNormalizesGitHub(): void
     {
         $this->assertFalse(UrlContextFetcher::validateUrl('http://127.0.0.1:3306/')['ok']);
+        $this->assertFalse(UrlContextFetcher::validateUrl('http://[::1]:8080/')['ok']);
         $this->assertFalse(UrlContextFetcher::validateUrl('http://localhost:8080/')['ok']);
         $this->assertFalse(UrlContextFetcher::validateUrl('http://169.254.169.254/latest/meta-data/')['ok']);
         $this->assertFalse(UrlContextFetcher::validateUrl('file:///etc/passwd')['ok']);
+
+        $this->assertSame(
+            'https://example.com/docs/v2/guide',
+            UrlContextFetcher::resolveRedirectUrl('https://example.com/docs/v1/index.html', '/docs/v2/guide')
+        );
+        $this->assertSame(
+            'https://cdn.example.com/file.txt',
+            UrlContextFetcher::resolveRedirectUrl('https://example.com/page', '//cdn.example.com/file.txt')
+        );
+        $this->assertSame(
+            'http://169.254.169.254/latest/meta-data/',
+            UrlContextFetcher::resolveRedirectUrl('https://evil.example/redir', 'http://169.254.169.254/latest/meta-data/')
+        );
 
         $this->assertSame(
             'https://raw.githubusercontent.com/Niccher/My-Coder-WebApp/dev/README.md',
@@ -115,6 +129,20 @@ final class AiServicesTest extends CIUnitTestCase
             'https://github.com/Niccher/My-Coder-WebApp/pull/42.diff',
             UrlContextFetcher::normalizeGitHubUrl('https://github.com/Niccher/My-Coder-WebApp/pull/42')
         );
+    }
+
+    public function testProviderRegistrySanitizeBaseUrlBlocksMetadataAndInternalServices(): void
+    {
+        $default = 'http://localhost:11434/v1';
+        $this->assertSame($default, ProviderRegistry::sanitizeBaseUrl('http://169.254.169.254/latest/meta-data', 'custom'));
+        $this->assertSame($default, ProviderRegistry::sanitizeBaseUrl('http://metadata.google.internal/computeMetadata/v1', 'custom'));
+        $this->assertSame($default, ProviderRegistry::sanitizeBaseUrl('http://dozzle:8080/api', 'custom'));
+        $this->assertSame($default, ProviderRegistry::sanitizeBaseUrl('http://coder-dozzle:8080/api', 'custom'));
+        $this->assertSame($default, ProviderRegistry::sanitizeBaseUrl('http://mysql:3306', 'custom'));
+        $this->assertSame($default, ProviderRegistry::sanitizeBaseUrl('http://coder-mysql:3306', 'custom'));
+        $this->assertSame($default, ProviderRegistry::sanitizeBaseUrl('http://coder-webapp:80', 'custom'));
+        $this->assertSame('http://localhost:11434/v1', ProviderRegistry::sanitizeBaseUrl('http://localhost:11434/v1/', 'custom'));
+        $this->assertSame('https://llm.example.com/v1', ProviderRegistry::sanitizeBaseUrl('https://llm.example.com/v1/', 'custom'));
     }
 
     public function testPricingCatalogServiceAndCustomOverrides(): void

@@ -45,6 +45,10 @@ class PromptTemplatesController extends BaseController
             if (!$existing) {
                 return $this->failNotFound('Prompt template not found.');
             }
+            $conflict = $model->where('user_id', $userId)->where('slug', $slug)->where('id !=', $id)->first();
+            if ($conflict) {
+                return $this->fail('A prompt template with this slug already exists.', 422);
+            }
             $model->update($id, $data);
             return $this->respond(['id' => $id, 'message' => 'Prompt template updated.']);
         }

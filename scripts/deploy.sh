@@ -216,11 +216,11 @@ if [ -z "$EXISTING_DB_PASS" ]; then
 fi
 
 if [ -z "$EXISTING_DB_PASS" ] || [ "$EXISTING_DB_PASS" = "root_password" ] || [ "$EXISTING_DB_PASS" = "CHANGE_ME_AUTO_GENERATED_BY_DEPLOY" ]; then
-    DB_PASS=$(generate_container_secret "shared-mysql")
-    log "Generated dynamic MySQL password for shared-mysql container in .env."
+    DB_PASS=$(generate_container_secret "coder-mysql")
+    log "Generated dynamic MySQL password for coder-mysql container in .env."
 else
     DB_PASS="$EXISTING_DB_PASS"
-    log "Preserved existing MySQL password in .env (safe for initialized mysql-data volume)."
+    log "Preserved existing MySQL password in .env (safe for initialized coder-mysql-data volume)."
 fi
 
 set_or_replace_posix_env "MYSQL_ROOT_PASSWORD" "${DB_PASS}"
@@ -259,10 +259,10 @@ log "Building and orchestrating services (MySQL, WebApp, Dozzle)..."
 docker compose up --build -d
 log "Container orchestration launched."
 
-# ── 7. Enforcing Permissions on writable/ ─────────────────────────────────────
-section "7. Enforcing Permissions on writable/"
-docker compose exec -T my-coder bash -c "mkdir -p /var/www/html/writable/cache /var/www/html/writable/session /var/www/html/writable/logs /var/www/html/writable/debugbar /var/www/html/writable/uploads && chmod -R 775 /var/www/html/writable && chown -R www-data:www-data /var/www/html/writable"
-log "Enforced permissions (775 / www-data) on writable storage."
+# ── 7. Enforcing Permissions on writable/ & public/uploads/ ───────────────────
+section "7. Enforcing Permissions on writable/ & public/uploads/"
+docker compose exec -T coder-webapp bash -c "mkdir -p /var/www/html/writable/cache /var/www/html/writable/session /var/www/html/writable/logs /var/www/html/writable/debugbar /var/www/html/writable/uploads /var/www/html/public/uploads/avatars && chmod -R 775 /var/www/html/writable /var/www/html/public/uploads && chown -R www-data:www-data /var/www/html/writable /var/www/html/public/uploads"
+log "Enforced permissions (775 / www-data) on writable storage and public uploads."
 
 # ── 8. Wait for MySQL Health ──────────────────────────────────────────────────
 section "8. Waiting for Database Health"
@@ -273,7 +273,7 @@ DB_HEALTHY=false
 
 while [ $ATTEMPT -lt $MAX_ATTEMPTS ]; do
     ATTEMPT=$((ATTEMPT + 1))
-    STATUS=$(docker inspect --format='{{json .State.Health.Status}}' shared-mysql 2>/dev/null || echo "\"unknown\"")
+    STATUS=$(docker inspect --format='{{json .State.Health.Status}}' coder-mysql 2>/dev/null || echo "\"unknown\"")
     if [ "$STATUS" = "\"healthy\"" ]; then
         DB_HEALTHY=true
         break
@@ -290,7 +290,7 @@ fi
 log "Verifying TCP connection and query readiness from WebApp container..."
 TCP_READY=false
 for i in {1..20}; do
-    if docker compose exec -T my-coder php -r '
+    if docker compose exec -T coder-webapp php -r '
         mysqli_report(MYSQLI_REPORT_OFF);
         $pw = getenv("DB_PASSWORD") ?: "";
         $m = @new mysqli("mysql", "root", $pw, "db_my_coder", 3306);
@@ -317,7 +317,7 @@ fi
 # ── 9. Execute Database Migrations ────────────────────────────────────────────
 section "9. Running Database Migrations"
 log "Running CodeIgniter Spark migrations inside WebApp container..."
-MIGRATE_OUT=$(docker compose exec -T my-coder php spark migrate --all 2>&1 || true)
+MIGRATE_OUT=$(docker compose exec -T coder-webapp php spark migrate --all 2>&1 || true)
 echo "$MIGRATE_OUT"
 
 if echo "$MIGRATE_OUT" | grep -qiE "DatabaseException|Connection refused|Unable to connect"; then
@@ -325,7 +325,7 @@ if echo "$MIGRATE_OUT" | grep -qiE "DatabaseException|Connection refused|Unable 
 fi
 
 # Verify core tables were created
-TABLE_COUNT=$(docker compose exec -T my-coder php -r '
+TABLE_COUNT=$(docker compose exec -T coder-webapp php -r '
     mysqli_report(MYSQLI_REPORT_OFF);
     $pw = getenv("DB_PASSWORD") ?: "";
     $m = @new mysqli("mysql", "root", $pw, "db_my_coder", 3306);
@@ -375,9 +375,9 @@ else
     warn "Diagnostic: Dumping HTTP error page from http://localhost/:"
     curl -sS --max-time 3 http://localhost/ | grep -A 4 -B 2 -iE "<title>|exception|error|whoops" | head -n 25 || true
     warn "Diagnostic: Recent CodeIgniter logs:"
-    docker compose exec -T my-coder bash -c "tail -n 25 /var/www/html/writable/logs/*.log 2>/dev/null || true"
+    docker compose exec -T coder-webapp bash -c "tail -n 25 /var/www/html/writable/logs/*.log 2>/dev/null || true"
     warn "Diagnostic: Recent Apache error log:"
-    docker compose exec -T my-coder tail -n 25 /var/log/apache2/error.log 2>/dev/null || true
+    docker compose exec -T coder-webapp tail -n 25 /var/log/apache2/error.log 2>/dev/null || true
     err "WebApp failed readiness probe on http://localhost/ (HTTP code: ${HTTP_CODE})."
 fi
 

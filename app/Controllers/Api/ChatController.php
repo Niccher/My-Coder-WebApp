@@ -46,21 +46,24 @@ class ChatController extends BaseController
 
         foreach ($responses as $slot => $resp) {
             $modelName = $prep['settings'][$slot]['model_name'] ?? "Model {$slot}";
-            $msgId     = $msgModel->saveAiMessage(
-                $prep['conversation_id'],
-                $modelName,
-                $resp['content'],
-                $resp['reasoning'],
-                $resp['reasoning_ms'],
-                [
-                    'slot'              => $slot,
-                    'provider'          => $prep['settings'][$slot]['provider'],
-                    'prompt_tokens'     => $resp['prompt_tokens'],
-                    'completion_tokens' => $resp['completion_tokens'],
-                    'latency_ms'        => $resp['latency_ms'],
-                    'cost_usd'          => $resp['cost_usd'],
-                ]
-            );
+            $msgId     = null;
+            if (empty($resp['error'])) {
+                $msgId = $msgModel->saveAiMessage(
+                    $prep['conversation_id'],
+                    $modelName,
+                    $resp['content'],
+                    $resp['reasoning'],
+                    $resp['reasoning_ms'],
+                    [
+                        'slot'              => $slot,
+                        'provider'          => $prep['settings'][$slot]['provider'],
+                        'prompt_tokens'     => $resp['prompt_tokens'],
+                        'completion_tokens' => $resp['completion_tokens'],
+                        'latency_ms'        => $resp['latency_ms'],
+                        'cost_usd'          => $resp['cost_usd'],
+                    ]
+                );
+            }
 
             $modelResults[] = [
                 'id'                => $msgId,
@@ -168,7 +171,7 @@ class ChatController extends BaseController
 
         $emit = static function (string $event, array $payload): void {
             echo "event: {$event}\n";
-            echo 'data: ' . json_encode($payload, JSON_UNESCAPED_UNICODE) . "\n\n";
+            echo 'data: ' . json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE) . "\n\n";
             @flush();
         };
 
@@ -207,23 +210,25 @@ class ChatController extends BaseController
 
         foreach ($responses as $slot => $resp) {
             $modelName = $prep['settings'][$slot]['model_name'] ?? "Model {$slot}";
-            $msgId     = $msgModel->saveAiMessage(
-                $prep['conversation_id'],
-                $modelName,
-                $resp['content'],
-                $resp['reasoning'],
-                $resp['reasoning_ms'],
-                [
-                    'slot'              => $slot,
-                    'provider'          => $prep['settings'][$slot]['provider'],
-                    'prompt_tokens'     => $resp['prompt_tokens'],
-                    'completion_tokens' => $resp['completion_tokens'],
-                    'latency_ms'        => $resp['latency_ms'],
-                    'cost_usd'          => $resp['cost_usd'],
-                ]
-            );
-
-            $emit('slot_saved', ['slot' => $slot, 'message_id' => $msgId]);
+            $msgId     = null;
+            if (empty($resp['error'])) {
+                $msgId = $msgModel->saveAiMessage(
+                    $prep['conversation_id'],
+                    $modelName,
+                    $resp['content'],
+                    $resp['reasoning'],
+                    $resp['reasoning_ms'],
+                    [
+                        'slot'              => $slot,
+                        'provider'          => $prep['settings'][$slot]['provider'],
+                        'prompt_tokens'     => $resp['prompt_tokens'],
+                        'completion_tokens' => $resp['completion_tokens'],
+                        'latency_ms'        => $resp['latency_ms'],
+                        'cost_usd'          => $resp['cost_usd'],
+                    ]
+                );
+                $emit('slot_saved', ['slot' => $slot, 'message_id' => $msgId]);
+            }
 
             $modelResults[] = [
                 'id'         => $msgId,
@@ -460,6 +465,16 @@ class ChatController extends BaseController
         $convModel = new ConversationModel();
         $uuid      = '';
 
+        // Validate persona ownership upfront to prevent IDOR before persisting to conversations
+        $systemInstructions = '';
+        if ($personaId > 0) {
+            $persona = (new PersonaModel())->where('id', $personaId)->where('user_id', $userId)->first();
+            if (!$persona) {
+                return ['error' => 'Invalid or unauthorized persona.', 'status' => 403];
+            }
+            $systemInstructions = trim((string) $persona['instructions']);
+        }
+
         if ($conversationId === 0) {
             $title          = mb_substr($prompt ?: 'Image / File Query', 0, 45) . (mb_strlen($prompt) > 45 ? '...' : '');
             $conversationId = (int) $convModel->insert([
@@ -477,8 +492,11 @@ class ChatController extends BaseController
             $uuid = $conv['uuid'] ?? '';
             if ($personaId <= 0 && !empty($conv['persona_id'])) {
                 $personaId = (int) $conv['persona_id'];
-            }
-            if ($personaId > 0 && (int) ($conv['persona_id'] ?? 0) !== $personaId) {
+                $persona   = (new PersonaModel())->where('id', $personaId)->where('user_id', $userId)->first();
+                if ($persona) {
+                    $systemInstructions = trim((string) $persona['instructions']);
+                }
+            } elseif ($personaId > 0 && (int) ($conv['persona_id'] ?? 0) !== $personaId) {
                 $convModel->update($conversationId, ['persona_id' => $personaId]);
             }
         }
@@ -508,15 +526,6 @@ class ChatController extends BaseController
         // Save user message
         $msgModel  = new MessageModel();
         $userMsgId = $msgModel->saveUserMessage($conversationId, $prompt ?: '[Attached media]');
-
-        // Persona system instructions
-        $systemInstructions = '';
-        if ($personaId > 0) {
-            $persona = (new PersonaModel())->where('id', $personaId)->where('user_id', $userId)->first();
-            if ($persona) {
-                $systemInstructions = trim((string) $persona['instructions']);
-            }
-        }
 
         // Optional Tavily / Brave web search grounding (decrypted server-side from encrypted slot 8)
         $searchContext = '';

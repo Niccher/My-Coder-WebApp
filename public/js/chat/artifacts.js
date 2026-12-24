@@ -6,20 +6,30 @@ import { showToast } from './dialogs.js';
 let activeArtifact = null;
 let drawerMermaidSeq = 0;
 
+// Security invariant: sandboxed iframe runs with `sandbox="allow-scripts"` (opaque origin,
+// no parent DOM/cookie access) plus a restrictive CSP meta tag that blocks outbound network
+// requests (`connect-src 'none'`) to prevent data exfiltration from AI-generated artifacts.
+const SANDBOX_CSP = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:;">`;
+
 function buildSandboxSrcDoc(code, language) {
     const lang = (language || 'html').toLowerCase();
     if (lang === 'html' || lang === 'htm') {
-        if (/<html[\s>]/i.test(code)) return code;
-        return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{font-family:Inter,system-ui,sans-serif;padding:20px;margin:0;color:#111827;background:#fff;}</style></head><body>${code}</body></html>`;
+        if (/<html[\s>]/i.test(code)) {
+            return /<head[\s>]/i.test(code)
+                ? code.replace(/<head([^>]*)>/i, `<head$1>${SANDBOX_CSP}`)
+                : `${SANDBOX_CSP}${code}`;
+        }
+        return `<!DOCTYPE html><html><head><meta charset="utf-8">${SANDBOX_CSP}<meta name="viewport" content="width=device-width,initial-scale=1"><style>body{font-family:Inter,system-ui,sans-serif;padding:20px;margin:0;color:#111827;background:#fff;}</style></head><body>${code}</body></html>`;
     }
     if (lang === 'svg') {
-        return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>html,body{height:100%;margin:0;display:flex;align-items:center;justify-content:center;background:#fff;}svg{max-width:95vw;max-height:95vh;height:auto;}</style></head><body>${code}</body></html>`;
+        return `<!DOCTYPE html><html><head><meta charset="utf-8">${SANDBOX_CSP}<style>html,body{height:100%;margin:0;display:flex;align-items:center;justify-content:center;background:#fff;}svg{max-width:95vw;max-height:95vh;height:auto;}</style></head><body>${code}</body></html>`;
     }
     if (lang === 'css') {
-        return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>${code}</style></head><body style="font-family:Inter,system-ui,sans-serif;padding:24px;"><div class="preview-demo"><h2>CSS Preview</h2><p>Styled sample content.</p><button>Button</button></div></body></html>`;
+        const safeCss = code.replace(/<\/style>/gi, '<\\/style>');
+        return `<!DOCTYPE html><html><head><meta charset="utf-8">${SANDBOX_CSP}<style>${safeCss}</style></head><body style="font-family:Inter,system-ui,sans-serif;padding:24px;"><div class="preview-demo"><h2>CSS Preview</h2><p>Styled sample content.</p><button>Button</button></div></body></html>`;
     }
     const safeCode = code.replace(/<\/script>/gi, '<\\/script>');
-    return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>body{font-family:monospace;background:#0f172a;color:#e2e8f0;padding:16px;margin:0;}pre{white-space:pre-wrap;margin:4px 0;padding:6px 10px;border-radius:6px;background:rgba(255,255,255,0.06);}.err{color:#f87171;}</style></head><body><div id="app"></div><div id="console-out"></div><script>(function(){const out=document.getElementById('console-out');const log=(cls,args)=>{const p=document.createElement('pre');if(cls)p.className=cls;p.textContent=args.map(a=>typeof a==='object'?JSON.stringify(a,null,2):String(a)).join(' ');out.appendChild(p);};console.log=(...a)=>log('',a);console.error=(...a)=>log('err',a);console.warn=(...a)=>log('err',a);try{${safeCode}}catch(e){log('err',[e.stack||e.message]);}})();<\/script></body></html>`;
+    return `<!DOCTYPE html><html><head><meta charset="utf-8">${SANDBOX_CSP}<style>body{font-family:monospace;background:#0f172a;color:#e2e8f0;padding:16px;margin:0;}pre{white-space:pre-wrap;margin:4px 0;padding:6px 10px;border-radius:6px;background:rgba(255,255,255,0.06);}.err{color:#f87171;}</style></head><body><div id="app"></div><div id="console-out"></div><script>(function(){const out=document.getElementById('console-out');const log=(cls,args)=>{const p=document.createElement('pre');if(cls)p.className=cls;p.textContent=args.map(a=>typeof a==='object'?JSON.stringify(a,null,2):String(a)).join(' ');out.appendChild(p);};console.log=(...a)=>log('',a);console.error=(...a)=>log('err',a);console.warn=(...a)=>log('err',a);try{${safeCode}}catch(e){log('err',[e.stack||e.message]);}})();<\/script></body></html>`;
 }
 
 function renderArtifact(art) {
@@ -42,7 +52,12 @@ function renderArtifact(art) {
         $stage.removeClass('d-none').html('<div class="text-center text-muted py-4"><i class="fa-solid fa-circle-notch fa-spin me-2"></i>Rendering diagram...</div>');
         if (typeof mermaid !== 'undefined') {
             mermaid.render('mmd_drawer_' + (++drawerMermaidSeq), art.code)
-                .then(res => $stage.html(`<div class="d-flex justify-content-center">${res.svg}</div>`))
+                .then(res => {
+                    const safeSvg = typeof DOMPurify !== 'undefined'
+                        ? DOMPurify.sanitize(res.svg, { USE_PROFILES: { svg: true, svgFilters: true } })
+                        : '';
+                    $stage.html(`<div class="d-flex justify-content-center">${safeSvg}</div>`);
+                })
                 .catch(err => $stage.html(`<div class="alert alert-danger small">Mermaid error: ${escapeHtml(err.message || String(err))}</div>`));
         }
     } else if (lang === 'latex' || lang === 'tex' || lang === 'math') {

@@ -35,11 +35,11 @@
                 <i class="fa-solid fa-chevron-down"></i>
             </div>
             <div class="faq-answer">
-                <p>myCoder orchestrates three specialized containers on an isolated Docker bridge network (<code>hosts-shared-network</code>):</p>
+                <p>myCoder orchestrates three specialized containers on an isolated Docker bridge network (<code>coder-network</code>):</p>
                 <ul style="margin: 0.5rem 0 0.5rem 1.25rem; color: var(--landing-muted); font-size: 0.95rem; line-height: 1.6;">
-                    <li><strong><code>my-coder-webapp</code> (:80)</strong>: Apache HTTP server running PHP 8.4.27, handling the CodeIgniter 4 framework, sessions, frontend views, and non-blocking parallel cURL dispatches.</li>
-                    <li><strong><code>shared-mysql</code> (:3306)</strong>: Official MySQL 8.4 LTS image configured with persistent volume storage (<code>mysql-data</code>), utf8mb4 collation, and automated TCP socket health checking.</li>
-                    <li><strong><code>shared-dozzle</code> (:8080)</strong>: Lightweight real-time log viewer connected to the host Docker daemon socket (read-only), allowing you to tail container stdout/stderr live from any browser without SSH.</li>
+                    <li><strong><code>coder-webapp</code> (:80)</strong>: Apache HTTP server running PHP 8.4.27, handling the CodeIgniter 4 framework, sessions, frontend views, and non-blocking parallel cURL dispatches.</li>
+                    <li><strong><code>coder-mysql</code> (:3306)</strong>: Official MySQL 8.4 LTS image configured with persistent volume storage (<code>coder-mysql-data</code>), utf8mb4 collation, and automated TCP socket health checking.</li>
+                    <li><strong><code>coder-dozzle</code> (:8080)</strong>: Lightweight real-time log viewer connected to the host Docker daemon socket (read-only), allowing you to tail container stdout/stderr live from any browser without SSH.</li>
                 </ul>
             </div>
         </div>
@@ -145,7 +145,7 @@
                 <i class="fa-solid fa-chevron-down"></i>
             </div>
             <div class="faq-answer">
-                <p>All persistent data (conversations, user accounts, API keys, personas, folders) is stored in MySQL with a named Docker volume (<code>mysql-data</code>). Restarting or rebuilding containers will not affect your data as long as the volume is not removed. Sessions are stored on the application container's writable directory and will reset on restart, requiring re-login.</p>
+                <p>All persistent data (conversations, user accounts, API keys, personas, folders) is stored in MySQL with a named Docker volume (<code>coder-mysql-data</code>). Restarting or rebuilding containers will not affect your data as long as the volume is not removed. Sessions are stored on the application container's writable directory and will reset on restart, requiring re-login.</p>
             </div>
         </div>
         <div class="faq-item">

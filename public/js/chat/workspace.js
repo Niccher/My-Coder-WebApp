@@ -422,6 +422,10 @@ export async function sendMessage({ onConversationsUpdated } = {}) {
                     entry.reasoning += data.text || '';
                     scheduleCardRender(data.slot, $(`#${groupId}_live_${data.slot}`), entry);
                 } else if (event === 'slot_done') {
+                    if (renderTimers[data.slot]) {
+                        clearTimeout(renderTimers[data.slot]);
+                        renderTimers[data.slot] = null;
+                    }
                     const entry = liveSlots[data.slot];
                     if (!entry) return;
                     Object.assign(entry, {
@@ -460,6 +464,10 @@ export async function sendMessage({ onConversationsUpdated } = {}) {
                     liveMaster.reasoning += data.text || '';
                     scheduleCardRender('master', $(`#${groupId}_live_master`), liveMaster);
                 } else if (event === 'master_done' && liveMaster) {
+                    if (renderTimers['master']) {
+                        clearTimeout(renderTimers['master']);
+                        renderTimers['master'] = null;
+                    }
                     Object.assign(liveMaster, {
                         content: data.content || liveMaster.content,
                         reasoning: data.reasoning || liveMaster.reasoning || null,
