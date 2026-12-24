@@ -37,9 +37,9 @@ RUN --mount=type=cache,target=/root/.composer/cache \
 # ── Application code ──────────────────────────────────────────────────────────
 COPY . /var/www/html
 
-RUN mkdir -p /var/www/html/writable \
-    && chown -R www-data:www-data /var/www/html/writable \
-    && chmod -R 775 /var/www/html/writable
+RUN mkdir -p /var/www/html/writable /var/www/html/public/uploads/avatars \
+    && chown -R www-data:www-data /var/www/html/writable /var/www/html/public/uploads \
+    && chmod -R 775 /var/www/html/writable /var/www/html/public/uploads
 
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN chmod +x /usr/local/bin/entrypoint.sh
